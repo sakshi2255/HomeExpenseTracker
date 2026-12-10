@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Family Expense Manager",
+    "slug": "family-expense-manager",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "backgroundColor": "#0D9488"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.family.expensemanager"
+    },
+    "android": {
+      "package": "com.family.expensemanager",
+      "adaptiveIcon": {
+        "backgroundColor": "#0D9488"
+      },
+      "permissions": [
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiBaseUrl": "http://10.0.2.2:4000/api"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+export const PERMISSION_CODES = {
+  HOME_EXPENSES_READ: 'home_expenses:read',
+  HOME_EXPENSES_WRITE: 'home_expenses:write',
+  HOME_EXPENSES_DELETE: 'home_expenses:delete',
+  PERSONAL_EXPENSES_READ: 'personal_expenses:read',
+  PERSONAL_EXPENSES_WRITE: 'personal_expenses:write',
+  PERSONAL_EXPENSES_DELETE: 'personal_expenses:delete',
+  DEBTS_READ: 'debts:read',
+  DEBTS_WRITE: 'debts:write',
+  DEBTS_DELETE: 'debts:delete',
+  CASH_READ: 'cash:read',
+  CASH_WRITE: 'cash:write',
+  PAYMENT_SOURCES_READ: 'payment_sources:read',
+  PAYMENT_SOURCES_WRITE: 'payment_sources:write',
+  CATEGORIES_READ: 'categories:read',
+  CATEGORIES_MANAGE: 'categories:manage',
+  MEMBERS_READ: 'members:read',
+  MEMBERS_MANAGE: 'members:manage',
+  REPORTS_READ: 'reports:read',
+  REPORTS_EXPORT: 'reports:export',
+  ADMIN_DASHBOARD: 'admin:dashboard',
+  ADMIN_AUDIT_LOGS: 'admin:audit_logs',
+  SETTINGS_MANAGE: 'settings:manage',
+  ASSISTED_ACCESS_USE: 'assisted_access:use',
+} as const;
+
+export type PermissionCode = (typeof PERMISSION_CODES)[keyof typeof PERMISSION_CODES];

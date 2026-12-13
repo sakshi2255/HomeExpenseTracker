@@ -11,6 +11,7 @@ import reportRoutes from './report.routes';
 import adminRoutes from './admin.routes';
 import settingsRoutes from './settings.routes';
 import notificationRoutes from './notification.routes';
+import salaryRoutes from './salary.routes';
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.use('/home-expenses', homeExpenseRoutes);
 router.use('/personal-expenses', personalExpenseRoutes);
 router.use('/debts', debtRoutes);
 router.use('/cash', cashRoutes);
+router.use('/salaries', salaryRoutes);
 router.use('/reports', reportRoutes);
 router.use('/admin', adminRoutes);
 router.use('/settings', settingsRoutes);

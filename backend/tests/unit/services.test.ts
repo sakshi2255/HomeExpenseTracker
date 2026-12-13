@@ -3,6 +3,8 @@ import { prisma } from '../../src/database/prisma';
 import { debtService } from '../../src/services/debt.service';
 import { expenseService } from '../../src/services/expense.service';
 import { cashService } from '../../src/services/cash.service';
+import { salaryService } from '../../src/services/salary.service';
+import { reportService } from '../../src/services/report.service';
 import { ForbiddenError, ValidationError } from '../../src/utils/appError';
 import { AuthenticatedContext } from '../../src/types/auth.types';
 
@@ -182,5 +184,100 @@ describe('Financial & Privacy Business Logic Unit Tests', () => {
         transactionDate: '2026-12-10',
       }),
     ).rejects.toThrow(ValidationError);
+  });
+
+  it('credits salary amount to linked UPI payment source balance atomically', async () => {
+    jest.spyOn(prisma.salary, 'findFirst').mockResolvedValue({
+      id: 7,
+      householdId: memberAuth.householdId,
+      userId: memberAuth.accountOwnerId,
+      paymentSourceId: 3,
+      title: 'Monthly Salary',
+      amount: new Prisma.Decimal(50000),
+      creditDay: 1,
+      notes: null,
+      lastCreditedAt: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    jest.spyOn(prisma.paymentSource, 'findFirst').mockResolvedValue({
+      id: 3,
+      householdId: memberAuth.householdId,
+      ownerId: memberAuth.accountOwnerId,
+      nickname: 'HDFC GPay',
+      provider: 'HDFC Bank',
+      type: 'UPI',
+      lastFourDigits: '4321',
+      currentBalance: new Prisma.Decimal(12000),
+      isShared: false,
+      isActive: true,
+      deletedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const sourceUpdateMock = jest.fn().mockResolvedValue({
+      id: 3,
+      nickname: 'HDFC GPay',
+      currentBalance: new Prisma.Decimal(62000),
+    });
+
+    const fakeTx = {
+      paymentSource: { update: sourceUpdateMock },
+      salaryCredit: {
+        create: jest.fn().mockResolvedValue({
+          id: 99,
+          title: 'Monthly Salary',
+          amount: new Prisma.Decimal(50000),
+          creditedDate: new Date('2026-12-10'),
+          paymentSource: { id: 3, nickname: 'HDFC GPay', provider: 'HDFC Bank', type: 'UPI' },
+        }),
+      },
+      salary: { update: jest.fn().mockResolvedValue({}) },
+      activityLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+
+    jest.spyOn(prisma, '$transaction').mockImplementation((async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb(fakeTx)) as never);
+
+    const res = await salaryService.creditSalary(memberAuth, 7, {});
+    expect(sourceUpdateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { currentBalance: { increment: new Prisma.Decimal(50000) } },
+      }),
+    );
+    expect(res.paymentSource.currentBalance).toBe(62000);
+    expect(res.credit.amount).toBe(50000);
+  });
+
+  it('generates a valid formatted tabular PDF buffer for passbook export', async () => {
+    jest.spyOn(prisma.homeExpense, 'findMany').mockResolvedValue([
+      {
+        id: 1,
+        expenseDate: new Date('2026-12-10'),
+        description: 'Milk & Vegetables',
+        amount: new Prisma.Decimal(450),
+        paymentMethod: 'UPI',
+        entryMode: 'SELF',
+        category: { name: 'Groceries' },
+        paymentSource: { nickname: 'HDFC GPay' },
+        accountOwner: { displayName: 'Mom' },
+        actualOperator: { displayName: 'Mom' },
+      } as never,
+    ]);
+    jest.spyOn(prisma.personalExpense, 'findMany').mockResolvedValue([]);
+    jest.spyOn(prisma.debt, 'findMany').mockResolvedValue([]);
+    jest.spyOn(prisma.debtRepayment, 'findMany').mockResolvedValue([]);
+    jest.spyOn(prisma.cashTransaction, 'findMany').mockResolvedValue([]);
+    jest.spyOn(prisma.financialTransfer, 'findMany').mockResolvedValue([]);
+    jest.spyOn(prisma.salaryCredit, 'findMany').mockResolvedValue([]);
+    jest.spyOn(prisma.activityLog, 'create').mockResolvedValue({} as never);
+
+    const exported = await reportService.exportReport(memberAuth, 'pdf', 'passbook', {
+      preset: 'this_month',
+    });
+    expect(exported.mimeType).toBe('application/pdf');
+    expect(exported.buffer.subarray(0, 5).toString('utf-8')).toBe('%PDF-');
   });
 });

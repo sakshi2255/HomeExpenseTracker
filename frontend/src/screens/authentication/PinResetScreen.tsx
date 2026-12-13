@@ -8,35 +8,48 @@ import { HeaderBar } from '../../components/navigation/HeaderBar';
 import { AccessibleButton } from '../../components/common/StateComponents';
 import { RootStackParamList } from '../../navigation/types';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PinReset'>;
 
-export function PinResetScreen({ route, navigation }: Props) {
-  const targetUserId = route.params?.targetUserId;
-  const targetName = route.params?.targetName;
+export function PinResetScreen({ navigation }: Props) {
+  const { user } = useAuth();
   const { t } = useLanguage();
 
+  const [currentFamilyPin, setCurrentFamilyPin] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
-  const [newPin, setNewPin] = useState('');
+  const [newFamilyPin, setNewFamilyPin] = useState('');
+  const [confirmFamilyPin, setConfirmFamilyPin] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
-    if (!/^\d{4}(\d{2})?$/.test(newPin)) {
-      setErr('PIN must be 4 or 6 numeric digits');
+    if (!currentFamilyPin.trim() && !currentPassword.trim()) {
+      setErr('Enter your current 4-digit Family PIN or your account password');
+      return;
+    }
+    if (!/^\d{4}$/.test(newFamilyPin.trim())) {
+      setErr('New Family PIN must be exactly 4 numeric digits');
+      return;
+    }
+    if (newFamilyPin.trim() !== confirmFamilyPin.trim()) {
+      setErr('New Family PINs do not match');
       return;
     }
     try {
       setLoading(true);
       setErr(null);
-      await authApi.resetPin({
-        ...(targetUserId ? { targetUserId } : { currentPassword }),
-        newPin,
+      await authApi.resetFamilyPin({
+        ...(currentFamilyPin.trim() ? { currentFamilyPin: currentFamilyPin.trim() } : {}),
+        ...(currentPassword.trim() ? { currentPassword: currentPassword.trim() } : {}),
+        newFamilyPin: newFamilyPin.trim(),
       });
-      setMsg('PIN updated successfully!');
-      setNewPin('');
+      setMsg(`Shared 4-digit Family PIN updated for ${user?.householdName ?? 'your family'}!`);
+      setCurrentFamilyPin('');
       setCurrentPassword('');
+      setNewFamilyPin('');
+      setConfirmFamilyPin('');
     } catch (error) {
       setErr(extractApiErrorMessage(error));
     } finally {
@@ -48,32 +61,57 @@ export function PinResetScreen({ route, navigation }: Props) {
     <View style={styles.screen}>
       <HeaderBar
         title={t('resetPin')}
-        subtitle={targetName ? `Member: ${targetName}` : 'Update your login PIN'}
+        subtitle={`Shared PIN for ${user?.householdName ?? 'Household'}`}
         onBack={() => navigation.goBack()}
       />
-      <ScrollView contentContainerStyle={styles.container}>
-        {!targetUserId ? (
-          <>
-            <Text style={styles.label}>Current Password</Text>
-            <TextInput
-              style={styles.input}
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              secureTextEntry
-              placeholder="Enter your password"
-            />
-          </>
-        ) : null}
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <View style={styles.infoCard}>
+          <Text style={styles.infoText}>
+            The 4-digit Family PIN is shared by all family members to unlock your household and sign
+            in. Any family member can reset it here.
+          </Text>
+        </View>
 
-        <Text style={styles.label}>New 4 or 6 Digit PIN</Text>
+        <Text style={styles.label}>Current 4-Digit Family PIN (if known)</Text>
         <TextInput
           style={styles.input}
-          value={newPin}
-          onChangeText={setNewPin}
+          value={currentFamilyPin}
+          onChangeText={setCurrentFamilyPin}
           keyboardType="number-pad"
-          maxLength={6}
+          maxLength={4}
           secureTextEntry
-          placeholder="e.g. 2468"
+          placeholder="••••"
+        />
+
+        <Text style={styles.label}>OR Your Account Password (if you forgot Family PIN)</Text>
+        <TextInput
+          style={styles.input}
+          value={currentPassword}
+          onChangeText={setCurrentPassword}
+          secureTextEntry
+          placeholder="Enter your password"
+        />
+
+        <Text style={styles.label}>New 4-Digit Family PIN *</Text>
+        <TextInput
+          style={styles.input}
+          value={newFamilyPin}
+          onChangeText={setNewFamilyPin}
+          keyboardType="number-pad"
+          maxLength={4}
+          secureTextEntry
+          placeholder="4 digits (e.g. 5565)"
+        />
+
+        <Text style={styles.label}>Confirm New 4-Digit Family PIN *</Text>
+        <TextInput
+          style={styles.input}
+          value={confirmFamilyPin}
+          onChangeText={setConfirmFamilyPin}
+          keyboardType="number-pad"
+          maxLength={4}
+          secureTextEntry
+          placeholder="Re-enter 4 digits"
         />
 
         {err ? <Text style={styles.errorText}>{err}</Text> : null}
@@ -89,7 +127,14 @@ export function PinResetScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  container: { padding: SPACING.md },
+  container: { padding: SPACING.md, paddingBottom: 40 },
+  infoCard: {
+    backgroundColor: COLORS.primaryLight,
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  infoText: { fontSize: 13, fontWeight: '600', color: COLORS.secondary },
   label: { ...TYPOGRAPHY.bodyLarge, fontWeight: '700', marginTop: SPACING.md, marginBottom: 6 },
   input: {
     backgroundColor: COLORS.surface,

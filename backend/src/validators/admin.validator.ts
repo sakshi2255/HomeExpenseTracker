@@ -10,7 +10,7 @@ export const reportFilterQuerySchema = z.object({
   categoryId: optionalPositiveIntId(),
   paymentSourceId: optionalPositiveIntId(),
   paymentMethod: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'DEBIT_CARD', 'CREDIT_CARD', 'OTHER']).optional(),
-  entryType: z.enum(['ALL', 'HOME_EXPENSE', 'PERSONAL_EXPENSE', 'DEBT', 'DEBT_REPAYMENT', 'CASH_TX', 'TRANSFER']).optional(),
+  entryType: z.enum(['ALL', 'HOME_EXPENSE', 'PERSONAL_EXPENSE', 'DEBT', 'DEBT_REPAYMENT', 'CASH_TX', 'TRANSFER', 'SALARY_CREDIT']).optional(),
   minAmount: z.coerce.number().min(0).optional(),
   maxAmount: z.coerce.number().min(0).optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),

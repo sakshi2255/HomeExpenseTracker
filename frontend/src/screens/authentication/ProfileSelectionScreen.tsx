@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   FlatList,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,13 +32,19 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'ProfileSelection'>;
 
 export function ProfileSelectionScreen({ navigation }: Props) {
   const { t } = useLanguage();
-  const { unlockedFamily, unlockFamily, lockFamily, loginWithPassword } = useAuth();
+  const { unlockedFamily, unlockFamily, lockFamily, loginWithFamilyPin, loginWithPassword } = useAuth();
 
   const [authTab, setAuthTab] = useState<'FAMILY' | 'REGISTER' | 'ADMIN'>('FAMILY');
   const [familyName, setFamilyName] = useState('');
   const [familyPin, setFamilyPin] = useState('');
+  const [verifiedFamilyPin, setVerifiedFamilyPin] = useState('');
   const [familyError, setFamilyError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+
+  const [pendingProfile, setPendingProfile] = useState<MemberProfileCard | null>(null);
+  const [modalFamilyPin, setModalFamilyPin] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [signingInMember, setSigningInMember] = useState(false);
 
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -60,6 +67,7 @@ export function ProfileSelectionScreen({ navigation }: Props) {
       setUnlocking(true);
       setFamilyError(null);
       await unlockFamily(familyName.trim(), familyPin.trim());
+      setVerifiedFamilyPin(familyPin.trim());
       setFamilyPin('');
     } catch (err) {
       setFamilyError(extractApiErrorMessage(err));
@@ -68,12 +76,43 @@ export function ProfileSelectionScreen({ navigation }: Props) {
     }
   };
 
-  const handleSelectProfile = (profile: MemberProfileCard) => {
-    if (profile.status !== 'ACTIVE' || !profile.hasPin) {
+  const handleSelectProfile = async (profile: MemberProfileCard) => {
+    if (profile.status !== 'ACTIVE') {
       navigation.navigate('PasswordLogin', { profile });
       return;
     }
-    navigation.navigate('PinLogin', { profile });
+    if (verifiedFamilyPin && /^\d{4}$/.test(verifiedFamilyPin)) {
+      try {
+        setSigningInMember(true);
+        await loginWithFamilyPin(profile.id, verifiedFamilyPin);
+        return;
+      } catch {
+        setVerifiedFamilyPin('');
+      } finally {
+        setSigningInMember(false);
+      }
+    }
+    setPendingProfile(profile);
+    setModalFamilyPin('');
+    setModalError(null);
+  };
+
+  const handleConfirmMemberFamilyPin = async () => {
+    if (!pendingProfile) return;
+    if (!/^\d{4}$/.test(modalFamilyPin.trim())) {
+      setModalError('Enter the 4-digit Family PIN');
+      return;
+    }
+    try {
+      setSigningInMember(true);
+      setModalError(null);
+      await loginWithFamilyPin(pendingProfile.id, modalFamilyPin.trim());
+      setPendingProfile(null);
+    } catch (err) {
+      setModalError(extractApiErrorMessage(err));
+    } finally {
+      setSigningInMember(false);
+    }
   };
 
   const handleAdminLogin = async () => {
@@ -270,7 +309,13 @@ export function ProfileSelectionScreen({ navigation }: Props) {
                   <Text style={styles.unlockedName}>{unlockedFamily.name}</Text>
                   <Text style={styles.unlockedHint}>{t('selectProfileHint')}</Text>
                 </View>
-                <TouchableOpacity onPress={lockFamily} style={styles.switchFamBtn}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setVerifiedFamilyPin('');
+                    lockFamily();
+                  }}
+                  style={styles.switchFamBtn}
+                >
                   <Text style={styles.switchFamText}>Switch Family</Text>
                 </TouchableOpacity>
               </View>
@@ -326,6 +371,56 @@ export function ProfileSelectionScreen({ navigation }: Props) {
           )}
         />
       )}
+
+      <Modal
+        visible={Boolean(pendingProfile)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingProfile(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalBox}>
+            <Text style={styles.loginTitle}>Sign in as {pendingProfile?.displayName}</Text>
+            <Text style={styles.hintLeft}>
+              Enter the shared 4-digit Family PIN for {unlockedFamily?.name}.
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={modalFamilyPin}
+              onChangeText={setModalFamilyPin}
+              keyboardType="number-pad"
+              maxLength={4}
+              secureTextEntry
+              placeholder="4-digit Family PIN"
+              placeholderTextColor={COLORS.textMuted}
+            />
+            {modalError ? <Text style={styles.errorText}>{modalError}</Text> : null}
+            <View style={{ marginTop: 12, gap: 10 }}>
+              <AccessibleButton
+                title="Sign In with Family PIN"
+                icon="login"
+                loading={signingInMember}
+                onPress={handleConfirmMemberFamilyPin}
+              />
+              <AccessibleButton
+                title="Sign In with Email & Password"
+                variant="outline"
+                onPress={() => {
+                  const prof = pendingProfile;
+                  setPendingProfile(null);
+                  if (prof) navigation.navigate('PasswordLogin', { profile: prof });
+                }}
+              />
+              <TouchableOpacity
+                onPress={() => setPendingProfile(null)}
+                style={{ alignSelf: 'center', padding: 6 }}
+              >
+                <Text style={{ color: COLORS.textSecondary, fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -420,6 +515,18 @@ const styles = StyleSheet.create({
   },
   unlockedName: { ...TYPOGRAPHY.h2, color: COLORS.secondary },
   unlockedHint: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    padding: SPACING.md,
+  },
+  modalBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    padding: SPACING.md,
+    gap: 8,
+  },
   switchFamBtn: {
     backgroundColor: COLORS.secondary,
     paddingHorizontal: 12,

@@ -1,25 +1,52 @@
 import React, { useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { adminApi } from '../../services/api.service';
 import { extractApiErrorMessage } from '../../services/apiClient';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../theme/theme';
 import { formatDateTime } from '../../utils/formatters';
 import { HeaderBar } from '../../components/navigation/HeaderBar';
+import { DropdownOption, DropdownPicker } from '../../components/common/DropdownPicker';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/StateComponents';
 import { RootStackParamList } from '../../navigation/types';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'ActivityDashboard'>;
+type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const MODULES = ['', 'AUTH', 'HOME_EXPENSES', 'PERSONAL_EXPENSES', 'DEBTS', 'CASH', 'MEMBERS', 'SETTINGS'];
+const MODULE_OPTIONS: DropdownOption[] = [
+  { value: '', label: 'All Modules' },
+  { value: 'AUTH', label: 'Authentication & Logins' },
+  { value: 'HOME_EXPENSES', label: 'Home Expenses' },
+  { value: 'PERSONAL_EXPENSES', label: 'Personal Expenses' },
+  { value: 'SALARIES', label: 'Salaries & Credits' },
+  { value: 'PAYMENT_SOURCES', label: 'UPI / Bank Accounts' },
+  { value: 'DEBTS', label: 'Debt Management' },
+  { value: 'CASH', label: 'Cash & Transfers' },
+  { value: 'MEMBERS', label: 'Family Members' },
+  { value: 'REPORTS', label: 'Reports & Exports' },
+  { value: 'CATEGORIES', label: 'Categories' },
+  { value: 'SETTINGS', label: 'Settings' },
+];
 
-export function ActivityDashboardScreen({ navigation }: Props) {
+export function ActivityDashboardScreen() {
+  const navigation = useNavigation<Nav>();
   const [moduleFilter, setModuleFilter] = useState('');
+  const [householdFilter, setHouseholdFilter] = useState<string>('');
+
+  const dashQuery = useQuery({
+    queryKey: ['admin-system-dashboard'],
+    queryFn: adminApi.getDashboard,
+  });
 
   const logsQuery = useQuery({
-    queryKey: ['activity-logs', moduleFilter],
-    queryFn: () => adminApi.listActivityLogs({ module: moduleFilter || undefined, limit: 50 }),
+    queryKey: ['activity-logs', moduleFilter, householdFilter],
+    queryFn: () =>
+      adminApi.listActivityLogs({
+        module: moduleFilter || undefined,
+        householdId: householdFilter ? Number(householdFilter) : undefined,
+        limit: 80,
+      }),
   });
 
   const monitorQuery = useQuery({
@@ -27,28 +54,41 @@ export function ActivityDashboardScreen({ navigation }: Props) {
     queryFn: adminApi.getMemberActivity,
   });
 
+  const familyOptions: DropdownOption[] = [
+    { value: '', label: 'All Families' },
+    ...((dashQuery.data?.families ?? []) as Array<{ id: number; name: string }>).map((f) => ({
+      value: String(f.id),
+      label: f.name,
+    })),
+  ];
+
   return (
     <View style={styles.screen}>
-      <HeaderBar title="Activity & Audit Logs" onBack={() => navigation.goBack()} />
+      <HeaderBar
+        title="User Activity Tracker"
+        subtitle="Global platform logs across all users"
+        onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
+      />
 
       <View style={styles.filterBar}>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={MODULES}
-          keyExtractor={(m) => m || 'ALL'}
-          contentContainerStyle={{ gap: 8 }}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.chip, moduleFilter === item && styles.chipActive]}
-              onPress={() => setModuleFilter(item)}
-            >
-              <Text style={[styles.chipText, moduleFilter === item && { color: '#FFFFFF' }]}>
-                {item || 'ALL'}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
+        <View style={{ flex: 1 }}>
+          <DropdownPicker
+            label="Filter by Family"
+            options={familyOptions}
+            selectedValue={householdFilter}
+            searchable={false}
+            onSelect={(val) => setHouseholdFilter(val ?? '')}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <DropdownPicker
+            label="Filter by Module"
+            options={MODULE_OPTIONS}
+            selectedValue={moduleFilter}
+            searchable={false}
+            onSelect={(val) => setModuleFilter(val ?? '')}
+          />
+        </View>
       </View>
 
       {logsQuery.isLoading ? (
@@ -60,25 +100,31 @@ export function ActivityDashboardScreen({ navigation }: Props) {
           data={logsQuery.data?.data ?? []}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: SPACING.md }}
+          onRefresh={logsQuery.refetch}
+          refreshing={logsQuery.isRefetching}
           ListHeaderComponent={
             (monitorQuery.data ?? []).length > 0 ? (
               <View style={styles.monitorCard}>
-                <Text style={styles.monitorTitle}>Member Activity Overview</Text>
+                <Text style={styles.monitorTitle}>Per-User Activity Summary</Text>
                 {(monitorQuery.data ?? []).map(
                   (m: {
                     memberId: number;
+                    householdName: string;
                     displayName: string;
-                    transactionsAdded: number;
-                    editsCount: number;
-                    deletionsCount: number;
-                    monthlySubmissionStatus: string;
+                    fullName: string;
+                    totalActions: number;
+                    lastActionType: string | null;
                   }) => (
                     <View key={m.memberId} style={styles.monitorRow}>
-                      <Text style={styles.monitorName}>{m.displayName}</Text>
-                      <Text style={styles.monitorStats}>
-                        +{m.transactionsAdded} • Edit {m.editsCount} • Del {m.deletionsCount} •{' '}
-                        {m.monthlySubmissionStatus}
-                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.monitorName}>
+                          {m.fullName} ({m.householdName})
+                        </Text>
+                        <Text style={styles.monitorSub}>
+                          Last: {m.lastActionType ?? 'No actions yet'}
+                        </Text>
+                      </View>
+                      <Text style={styles.monitorStats}>{m.totalActions} actions</Text>
                     </View>
                   ),
                 )}
@@ -103,9 +149,12 @@ export function ActivityDashboardScreen({ navigation }: Props) {
                 </Text>
               </View>
               <Text style={styles.meta}>
-                Module: {item.module} • Actor: {item.actor?.displayName ?? 'System'}
+                Family: {item.household?.name ?? 'System'} • Module: {item.module}
+              </Text>
+              <Text style={styles.meta}>
+                User: {item.actor?.fullName ?? item.actor?.displayName ?? 'System'}
                 {item.accountOwner && item.accountOwner.id !== item.actor?.id
-                  ? ` (Owner: ${item.accountOwner.displayName})`
+                  ? ` (On behalf of: ${item.accountOwner.displayName})`
                   : ''}
               </Text>
               <Text style={styles.time}>{formatDateTime(item.createdAt)}</Text>
@@ -121,47 +170,44 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   filterBar: {
     backgroundColor: COLORS.surface,
-    padding: 10,
+    paddingHorizontal: SPACING.md,
+    paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+    flexDirection: 'row',
+    gap: 10,
   },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: COLORS.surfaceVariant,
-  },
-  chipActive: { backgroundColor: COLORS.primary },
-  chipText: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
   monitorCard: {
     backgroundColor: COLORS.surface,
     borderRadius: 14,
-    padding: SPACING.md,
     borderWidth: 1,
     borderColor: COLORS.border,
+    padding: SPACING.md,
     marginBottom: SPACING.md,
   },
   monitorTitle: { ...TYPOGRAPHY.h3, marginBottom: 8 },
   monitorRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.surfaceVariant,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
   },
   monitorName: { fontWeight: '700', color: COLORS.textPrimary },
-  monitorStats: { fontSize: 12, color: COLORS.textSecondary },
+  monitorSub: { fontSize: 11, color: COLORS.textMuted },
+  monitorStats: { fontSize: 12, color: COLORS.primary, fontWeight: '700' },
   logCard: {
     backgroundColor: COLORS.surface,
     borderRadius: 12,
-    padding: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
+    padding: 14,
     marginBottom: 8,
   },
   logTop: { flexDirection: 'row', justifyContent: 'space-between' },
-  action: { fontSize: 15, fontWeight: '800', color: COLORS.secondary },
+  action: { fontSize: 14, fontWeight: '800', color: COLORS.secondary },
   status: { fontSize: 12, fontWeight: '800' },
-  meta: { fontSize: 13, color: COLORS.textSecondary, marginTop: 4 },
-  time: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+  meta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3 },
+  time: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
 });

@@ -24,6 +24,7 @@ interface AuthContextValue {
   unlockFamily: (familyName: string, familyPin: string) => Promise<MemberProfileCard[]>;
   lockFamily: () => Promise<void>;
   loginWithPin: (userId: number, pin: string) => Promise<{ pinResetRequired?: boolean }>;
+  loginWithFamilyPin: (userId: number, familyPin: string) => Promise<void>;
   loginWithPassword: (payload: { userId?: number; email?: string; password: string }) => Promise<void>;
   registerFamily: (payload: Parameters<typeof authApi.registerFamily>[0]) => Promise<void>;
   registerMember: (payload: Parameters<typeof authApi.registerMember>[0]) => Promise<void>;
@@ -154,6 +155,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { pinResetRequired: res.pinResetRequired };
   };
 
+  const loginWithFamilyPin = async (userId: number, familyPin: string) => {
+    const res = await authApi.loginWithFamilyPin({ userId, familyPin });
+    await tokenStorage.saveTokens(res.accessToken, res.refreshToken);
+    await applyAuthenticatedUser(res.user);
+  };
+
   const loginWithPassword = async (payload: { userId?: number; email?: string; password: string }) => {
     const res = await authApi.loginWithPassword(payload);
     await tokenStorage.saveTokens(res.accessToken, res.refreshToken);
@@ -225,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         unlockFamily,
         lockFamily,
         loginWithPin,
+        loginWithFamilyPin,
         loginWithPassword,
         registerFamily,
         registerMember,

@@ -1,17 +1,63 @@
 import React, { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { API_BASE_URL } from '../../config/api.config';
 import { tokenStorage } from '../../services/storage.service';
-import { useCategories } from '../../hooks/useMasterData';
+import { useCategories, usePaymentSources } from '../../hooks/useMasterData';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../theme/theme';
 import { HeaderBar } from '../../components/navigation/HeaderBar';
+import { DropdownOption, DropdownPicker } from '../../components/common/DropdownPicker';
 import { AccessibleButton } from '../../components/common/StateComponents';
 import { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ExportReports'>;
+
+const REPORT_TYPE_OPTIONS: DropdownOption[] = [
+  { value: 'passbook', label: 'All Transactions (Passbook Table)', icon: 'table-large' },
+  { value: 'home_expenses', label: 'Home Expenses', icon: 'home-analytics' },
+  { value: 'personal_expenses', label: 'Personal Expenses', icon: 'account-cash' },
+  { value: 'category', label: 'Category Summary', icon: 'shape' },
+  { value: 'member', label: 'Member Contributions', icon: 'account-group' },
+  { value: 'debt', label: 'Debt Summary', icon: 'handshake' },
+];
+
+const PRESET_OPTIONS: DropdownOption[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'this_week', label: 'This Week' },
+  { value: 'this_month', label: 'This Month' },
+  { value: 'previous_month', label: 'Previous Month' },
+  { value: 'this_year', label: 'This Year' },
+  { value: 'all', label: 'All Time' },
+  { value: 'custom', label: 'Custom Date Range' },
+];
+
+const ENTRY_TYPE_OPTIONS: DropdownOption[] = [
+  { value: 'ALL', label: 'All Entry Types' },
+  { value: 'HOME_EXPENSE', label: 'Home Expense' },
+  { value: 'PERSONAL_EXPENSE', label: 'Personal Expense' },
+  { value: 'SALARY_CREDIT', label: 'Salary Credit' },
+  { value: 'DEBT', label: 'Money Lent / Borrowed' },
+  { value: 'DEBT_REPAYMENT', label: 'Debt Repayment' },
+  { value: 'CASH_TX', label: 'Cash Ledger Entry' },
+  { value: 'TRANSFER', label: 'Bank / Cash Transfer' },
+];
+
+const METHOD_OPTIONS: DropdownOption[] = [
+  { value: '', label: 'All Payment Modes' },
+  { value: 'CASH', label: 'Cash' },
+  { value: 'UPI', label: 'UPI' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+  { value: 'DEBIT_CARD', label: 'Debit Card' },
+  { value: 'CREDIT_CARD', label: 'Credit Card' },
+];
+
+const FORMAT_OPTIONS: DropdownOption[] = [
+  { value: 'pdf', label: 'PDF (Formatted Passbook Table)', icon: 'file-pdf-box' },
+  { value: 'xlsx', label: 'Excel Spreadsheet (.xlsx)', icon: 'microsoft-excel' },
+  { value: 'csv', label: 'CSV (.csv)', icon: 'file-delimited' },
+];
 
 export function ExportReportsScreen({ navigation }: Props) {
   const [format, setFormat] = useState<'pdf' | 'xlsx' | 'csv'>('pdf');
@@ -21,13 +67,35 @@ export function ExportReportsScreen({ navigation }: Props) {
   const [preset, setPreset] = useState('this_month');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [entryType, setEntryType] = useState('ALL');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [paymentSourceId, setPaymentSourceId] = useState<number | null>(null);
+  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const categoriesQuery = useCategories();
+  const sourcesQuery = usePaymentSources();
+
+  const categoryOptions: DropdownOption[] = [
+    { value: '', label: 'All Categories' },
+    ...(categoriesQuery.data ?? []).map((c) => ({
+      value: String(c.id),
+      label: c.parent?.name ? `${c.parent.name} → ${c.name}` : c.name,
+      icon: c.icon,
+      color: c.color,
+    })),
+  ];
+
+  const sourceOptions: DropdownOption[] = [
+    { value: '', label: 'All UPI / Bank Accounts' },
+    ...(sourcesQuery.data ?? []).map((s) => ({
+      value: String(s.id),
+      label: s.nickname,
+      subtitle: `${s.type} • ${s.provider}`,
+    })),
+  ];
 
   const handleExport = async () => {
     try {
@@ -40,8 +108,10 @@ export function ExportReportsScreen({ navigation }: Props) {
         preset,
         ...(preset === 'custom' && startDate ? { startDate } : {}),
         ...(preset === 'custom' && endDate ? { endDate } : {}),
+        ...(reportType === 'passbook' ? { entryType } : {}),
         ...(paymentMethod ? { paymentMethod } : {}),
-        ...(categoryId ? { categoryId } : {}),
+        ...(paymentSourceId ? { paymentSourceId: String(paymentSourceId) } : {}),
+        ...(categoryId ? { categoryId: String(categoryId) } : {}),
         ...(search.trim() ? { search: search.trim() } : {}),
       });
       const url = `${API_BASE_URL}/reports/export?${params.toString()}`;
@@ -76,45 +146,30 @@ export function ExportReportsScreen({ navigation }: Props) {
   return (
     <View style={styles.screen}>
       <HeaderBar title="Export Filtered Reports" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.label}>Select Report Type</Text>
-        <View style={styles.row}>
-          {[
-            { key: 'passbook', label: 'All Transactions (Passbook)' },
-            { key: 'home_expenses', label: 'Home Expenses' },
-            { key: 'personal_expenses', label: 'Personal Expenses' },
-            { key: 'category', label: 'Category Summary' },
-            { key: 'member', label: 'Member Contributions' },
-            { key: 'debt', label: 'Debt Summary' },
-          ].map((r) => (
-            <TouchableOpacity
-              key={r.key}
-              style={[styles.chip, reportType === r.key && styles.chipActive]}
-              onPress={() => setReportType(r.key as typeof reportType)}
-            >
-              <Text style={[styles.chipText, reportType === r.key && { color: '#FFFFFF' }]}>
-                {r.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <DropdownPicker
+          label="Report Type"
+          options={REPORT_TYPE_OPTIONS}
+          selectedValue={reportType}
+          searchable={false}
+          onSelect={(val) => val && setReportType(val as typeof reportType)}
+        />
 
-        <Text style={styles.label}>Date Range Filter</Text>
-        <View style={styles.row}>
-          {['today', 'this_week', 'this_month', 'previous_month', 'this_year', 'all', 'custom'].map(
-            (p) => (
-              <TouchableOpacity
-                key={p}
-                style={[styles.chip, preset === p && styles.chipActive]}
-                onPress={() => setPreset(p)}
-              >
-                <Text style={[styles.chipText, preset === p && { color: '#FFFFFF' }]}>
-                  {p.replace('_', ' ').toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            ),
-          )}
-        </View>
+        <DropdownPicker
+          label="Export Format"
+          options={FORMAT_OPTIONS}
+          selectedValue={format}
+          searchable={false}
+          onSelect={(val) => val && setFormat(val as typeof format)}
+        />
+
+        <DropdownPicker
+          label="Date Range Filter"
+          options={PRESET_OPTIONS}
+          selectedValue={preset}
+          searchable={false}
+          onSelect={(val) => setPreset(val ?? 'this_month')}
+        />
 
         {preset === 'custom' ? (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -133,39 +188,37 @@ export function ExportReportsScreen({ navigation }: Props) {
           </View>
         ) : null}
 
-        <Text style={styles.label}>Payment Mode Filter</Text>
-        <View style={styles.row}>
-          {['', 'CASH', 'UPI', 'BANK_TRANSFER', 'DEBIT_CARD', 'CREDIT_CARD'].map((m) => (
-            <TouchableOpacity
-              key={m || 'ALL'}
-              style={[styles.chip, paymentMethod === m && styles.chipActive]}
-              onPress={() => setPaymentMethod(m)}
-            >
-              <Text style={[styles.chipText, paymentMethod === m && { color: '#FFFFFF' }]}>
-                {m || 'ALL MODES'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {(categoriesQuery.data ?? []).length > 0 ? (
-          <>
-            <Text style={styles.label}>Category Filter (Optional)</Text>
-            <View style={styles.row}>
-              {(categoriesQuery.data ?? []).map((cat) => (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={[styles.chip, categoryId === cat.id && styles.chipActive]}
-                  onPress={() => setCategoryId(categoryId === cat.id ? '' : cat.id)}
-                >
-                  <Text style={[styles.chipText, categoryId === cat.id && { color: '#FFFFFF' }]}>
-                    {cat.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </>
+        {reportType === 'passbook' ? (
+          <DropdownPicker
+            label="Transaction Entry Type"
+            options={ENTRY_TYPE_OPTIONS}
+            selectedValue={entryType}
+            searchable={false}
+            onSelect={(val) => setEntryType(val ?? 'ALL')}
+          />
         ) : null}
+
+        <DropdownPicker
+          label="Payment Mode Filter"
+          options={METHOD_OPTIONS}
+          selectedValue={paymentMethod}
+          searchable={false}
+          onSelect={(val) => setPaymentMethod(val ?? '')}
+        />
+
+        <DropdownPicker
+          label="UPI / Bank Account Filter (Optional)"
+          options={sourceOptions}
+          selectedValue={paymentSourceId ? String(paymentSourceId) : ''}
+          onSelect={(val) => setPaymentSourceId(val ? Number(val) : null)}
+        />
+
+        <DropdownPicker
+          label="Category Filter (Optional)"
+          options={categoryOptions}
+          selectedValue={categoryId ? String(categoryId) : ''}
+          onSelect={(val) => setCategoryId(val ? Number(val) : null)}
+        />
 
         <Text style={styles.label}>Search Keyword (Optional)</Text>
         <TextInput
@@ -174,21 +227,6 @@ export function ExportReportsScreen({ navigation }: Props) {
           onChangeText={setSearch}
           placeholder="Filter description / counterparty..."
         />
-
-        <Text style={styles.label}>Select Export Format</Text>
-        <View style={styles.row}>
-          {(['pdf', 'xlsx', 'csv'] as const).map((f) => (
-            <TouchableOpacity
-              key={f}
-              style={[styles.chip, format === f && styles.chipActive]}
-              onPress={() => setFormat(f)}
-            >
-              <Text style={[styles.chipText, format === f && { color: '#FFFFFF' }]}>
-                {f.toUpperCase()}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
 
         {statusMsg ? <Text style={styles.status}>{statusMsg}</Text> : null}
 
@@ -209,17 +247,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: SPACING.md, paddingBottom: 40 },
   label: { ...TYPOGRAPHY.bodyLarge, fontWeight: '700', marginTop: SPACING.md, marginBottom: 8 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-  },
-  chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontWeight: '700', fontSize: 13 },
   input: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -227,7 +254,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 10,
     paddingHorizontal: 12,
-    minHeight: 46,
+    minHeight: 48,
     fontSize: 15,
   },
   status: { marginTop: 16, fontWeight: '700', color: COLORS.primary },

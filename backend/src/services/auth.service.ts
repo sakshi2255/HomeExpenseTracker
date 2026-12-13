@@ -520,6 +520,113 @@ export class AuthService {
     };
   }
 
+  async loginWithFamilyPin(input: { userId: number; familyPin: string }, meta: ClientMeta) {
+    const rawUser = await authRepository.findUserForAuth({ userId: input.userId });
+    const user = await this.validateActiveUserForAuth(rawUser, String(input.userId), meta);
+
+    if (user.role.code === RoleCode.SUPER_ADMIN) {
+      throw new ForbiddenError('Administrators must sign in using email and password');
+    }
+    if (!user.household?.familyPinHash || !user.household.isActive) {
+      throw new UnauthorizedError('Family PIN is not configured for this household', 'INVALID_FAMILY_PIN');
+    }
+
+    const valid = await verifySecret(input.familyPin, user.household.familyPinHash);
+    if (!valid) {
+      const lockInfo = await authRepository.recordFailedAttempt(
+        user.id,
+        env.MAX_FAILED_LOGIN_ATTEMPTS,
+        env.LOCKOUT_DURATION_MINUTES,
+      );
+      await auditService.log({
+        householdId: user.householdId,
+        actorId: user.id,
+        accountOwnerId: user.id,
+        actionType: 'FAMILY_PIN_LOGIN_FAILURE',
+        module: 'AUTH',
+        status: AuditStatus.FAILURE,
+        metadata: { method: 'FAMILY_PIN', locked: lockInfo?.shouldLock ?? false },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      });
+      throw new UnauthorizedError(
+        lockInfo?.shouldLock
+          ? 'Too many failed Family PIN attempts. Account temporarily locked.'
+          : 'Invalid 4-digit Family PIN',
+        lockInfo?.shouldLock ? 'ACCOUNT_LOCKED' : 'INVALID_FAMILY_PIN',
+      );
+    }
+
+    await authRepository.updateLoginSuccess(user.id);
+    const result = await this.issueSessionTokens(user, 'FAMILY_PIN', meta);
+
+    await auditService.log({
+      householdId: user.householdId,
+      actorId: user.id,
+      accountOwnerId: user.id,
+      actionType: 'FAMILY_PIN_LOGIN_SUCCESS',
+      module: 'AUTH',
+      affectedRecordId: result.sessionId,
+      metadata: { method: 'FAMILY_PIN' },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return result;
+  }
+
+  async resetFamilyPin(
+    operatorId: number,
+    householdId: number,
+    input: { currentFamilyPin?: string; currentPassword?: string; newFamilyPin: string },
+    meta: ClientMeta,
+  ) {
+    const [household, operator] = await Promise.all([
+      prisma.household.findUnique({ where: { id: householdId } }),
+      prisma.user.findFirst({
+        where: { id: operatorId, householdId },
+        include: { credentials: true },
+      }),
+    ]);
+
+    if (!household || !operator || !operator.credentials) {
+      throw new NotFoundError('Household or authenticated member not found');
+    }
+
+    let verified = false;
+    if (input.currentFamilyPin && household.familyPinHash) {
+      verified = await verifySecret(input.currentFamilyPin, household.familyPinHash);
+    }
+    if (!verified && input.currentPassword) {
+      verified = await verifySecret(input.currentPassword, operator.credentials.passwordHash);
+    }
+    if (!verified) {
+      throw new UnauthorizedError('Current Family PIN or password is incorrect');
+    }
+
+    const nextHash = await hashSecret(input.newFamilyPin);
+    await prisma.$transaction([
+      prisma.household.update({
+        where: { id: householdId },
+        data: { familyPinHash: nextHash },
+      }),
+    ]);
+
+    await auditService.log({
+      householdId,
+      actorId: operatorId,
+      accountOwnerId: operatorId,
+      actionType: 'FAMILY_PIN_RESET',
+      module: 'AUTH',
+      affectedRecordId: householdId,
+      metadata: { resetBy: operator.displayName },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return { householdId, updated: true };
+  }
+
   async refreshAccessToken(rawRefreshToken: string, meta: ClientMeta) {
     let payload;
     try {

@@ -24,7 +24,7 @@ router.get('/assisted-access/all', memberController.listAssistedGrants);
 router.get('/', requirePermissions(PERMISSION_CODES.MEMBERS_READ), memberController.listMembers);
 router.post(
   '/',
-  requireRoles(RoleCode.SUPER_ADMIN, RoleCode.ADMIN),
+  requirePermissions(PERMISSION_CODES.MEMBERS_MANAGE),
   validate({ body: createMemberSchema }),
   memberController.createMember,
 );
@@ -36,13 +36,13 @@ router.get(
 );
 router.put(
   '/:id',
-  requireRoles(RoleCode.SUPER_ADMIN, RoleCode.ADMIN),
+  requirePermissions(PERMISSION_CODES.MEMBERS_MANAGE),
   validate({ params: idParamSchema, body: updateMemberSchema }),
   memberController.updateMember,
 );
 router.patch(
   '/:id/status',
-  requireRoles(RoleCode.SUPER_ADMIN, RoleCode.ADMIN),
+  requirePermissions(PERMISSION_CODES.MEMBERS_MANAGE),
   validate({ params: idParamSchema, body: updateMemberStatusSchema }),
   memberController.updateMemberStatus,
 );
@@ -59,7 +59,7 @@ router.get(
 );
 router.post(
   '/:id/assisted-access',
-  requireRoles(RoleCode.SUPER_ADMIN, RoleCode.ADMIN),
+  requirePermissions(PERMISSION_CODES.MEMBERS_MANAGE),
   validate({ params: idParamSchema, body: assistedGrantSchema }),
   memberController.upsertAssistedGrant,
 );

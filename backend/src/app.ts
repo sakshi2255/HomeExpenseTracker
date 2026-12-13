@@ -12,6 +12,7 @@ import apiRoutes from './routes';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(
@@ -33,6 +34,14 @@ export function createApp() {
   if (env.NODE_ENV !== 'test') {
     app.use(morgan('dev'));
   }
+
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'Family Expense Manager API',
+      health: `${env.API_PREFIX}/health`,
+    });
+  });
 
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   app.get('/api/docs.json', (_req, res) => {

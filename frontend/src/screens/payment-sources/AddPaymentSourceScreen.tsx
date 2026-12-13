@@ -22,6 +22,9 @@ export function AddPaymentSourceScreen({ route, navigation }: Props) {
   const [provider, setProvider] = useState(existing?.provider ?? '');
   const [type, setType] = useState<PaymentType>(existing?.type ?? 'UPI');
   const [lastFourDigits, setLastFourDigits] = useState(existing?.lastFourDigits ?? '');
+  const [currentBalance, setCurrentBalance] = useState(
+    existing?.currentBalance !== undefined ? String(existing.currentBalance) : '0',
+  );
   const [isShared, setIsShared] = useState(existing?.isShared ?? false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -32,6 +35,7 @@ export function AddPaymentSourceScreen({ route, navigation }: Props) {
         provider: provider.trim(),
         type,
         lastFourDigits: lastFourDigits.trim() || null,
+        currentBalance: Number(currentBalance || 0),
         isShared,
       };
       if (existing) {
@@ -110,6 +114,15 @@ export function AddPaymentSourceScreen({ route, navigation }: Props) {
           keyboardType="number-pad"
           maxLength={4}
           placeholder="e.g. 4321"
+        />
+
+        <Text style={styles.label}>Current Account Balance (₹)</Text>
+        <TextInput
+          style={styles.input}
+          value={currentBalance}
+          onChangeText={setCurrentBalance}
+          keyboardType="decimal-pad"
+          placeholder="0.00"
         />
 
         <View style={styles.switchRow}>

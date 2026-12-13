@@ -16,6 +16,7 @@ export const listActivityLogs = asyncHandler(async (req: Request, res: Response)
     module: req.query.module as string | undefined,
     actionType: req.query.actionType as string | undefined,
     actorId: req.query.actorId ? Number(req.query.actorId) : undefined,
+    filterHouseholdId: req.query.householdId ? Number(req.query.householdId) : undefined,
   });
   return sendSuccess(res, result.items, 'Activity logs retrieved', 200, result.meta);
 });

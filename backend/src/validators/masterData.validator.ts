@@ -38,6 +38,7 @@ export const createPaymentSourceSchema = z.object({
     .regex(/^\d{4}$/, 'Last four digits must be exactly 4 numeric digits')
     .optional()
     .nullable(),
+  currentBalance: z.coerce.number().min(0).max(999999999).default(0),
   isShared: z.boolean().default(false),
 });
 

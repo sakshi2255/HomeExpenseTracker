@@ -24,7 +24,6 @@ export function AddEditMemberScreen({ route, navigation }: Props) {
   const [phone, setPhone] = useState(existing?.phone ?? '');
   const [roleCode, setRoleCode] = useState<RoleCode>(existing?.roleCode ?? 'FAMILY_MEMBER');
   const [password, setPassword] = useState('');
-  const [pin, setPin] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState<'en' | 'gu'>(
     existing?.preferredLanguage ?? 'en',
   );
@@ -49,7 +48,6 @@ export function AddEditMemberScreen({ route, navigation }: Props) {
         phone: phone.trim() || null,
         roleCode,
         password,
-        pin: pin.trim() || undefined,
         preferredLanguage,
         avatarColor: '#0D9488',
       });
@@ -153,14 +151,6 @@ export function AddEditMemberScreen({ route, navigation }: Props) {
               onChangeText={setPassword}
               secureTextEntry
             />
-            <Text style={styles.label}>Initial 4 or 6 Digit PIN (Optional)</Text>
-            <TextInput
-              style={styles.input}
-              value={pin}
-              onChangeText={setPin}
-              keyboardType="number-pad"
-              maxLength={6}
-            />
           </>
         ) : null}
 
@@ -186,17 +176,6 @@ export function AddEditMemberScreen({ route, navigation }: Props) {
 
           {existing ? (
             <>
-              <AccessibleButton
-                title="Reset Member PIN"
-                variant="outline"
-                icon="lock-reset"
-                onPress={() =>
-                  navigation.navigate('PinReset', {
-                    targetUserId: existing.id,
-                    targetName: existing.displayName,
-                  })
-                }
-              />
               {existing.id !== user?.id ? (
                 <>
                   <AccessibleButton

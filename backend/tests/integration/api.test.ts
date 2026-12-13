@@ -153,4 +153,13 @@ describe('API Integration & Security Tests (Supertest)', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual([]);
   });
+
+  it('validates family-login requires numeric userId and 4-digit familyPin', async () => {
+    const res = await request(app).post('/api/auth/family-login').send({
+      userId: 'abc',
+      familyPin: '12',
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
 });

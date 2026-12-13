@@ -37,7 +37,7 @@ export function RepaymentHistoryScreen({ route, navigation }: Props) {
       ) : (
         <FlatList
           data={debt.repayments ?? []}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: SPACING.md }}
           ListHeaderComponent={
             <View style={styles.headerCard}>

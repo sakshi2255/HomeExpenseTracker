@@ -6,6 +6,7 @@ import {
   provisionDefaultCategoriesForHousehold,
 } from '../constants/defaultCategories';
 import { auditService } from './audit.service';
+import { toDecimal, toMoneyNumber } from '../utils/decimal';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/appError';
 
 export class MasterDataService {
@@ -213,6 +214,7 @@ export class MasterDataService {
     const rows = await masterDataRepository.listPaymentSources(householdId, includeInactive);
     return rows.map((r) => ({
       ...r,
+      currentBalance: toMoneyNumber(r.currentBalance),
       ownerName: r.owner?.displayName ?? null,
     }));
   }
@@ -226,6 +228,7 @@ export class MasterDataService {
       provider: string;
       type: PaymentType;
       lastFourDigits?: string | null;
+      currentBalance?: number;
       isShared: boolean;
     },
   ) {
@@ -245,6 +248,7 @@ export class MasterDataService {
           provider: input.provider.trim(),
           type: input.type,
           lastFourDigits: input.lastFourDigits ?? null,
+          currentBalance: toDecimal(input.currentBalance ?? 0),
           isShared: input.isShared,
         },
         include: { owner: { select: { id: true, displayName: true } } },
@@ -258,12 +262,16 @@ export class MasterDataService {
           actionType: 'PAYMENT_SOURCE_CREATED',
           module: 'PAYMENT_SOURCES',
           affectedRecordId: source.id,
-          newValues: source,
+          newValues: { ...source, currentBalance: toMoneyNumber(source.currentBalance) },
         },
         tx,
       );
 
-      return source;
+      return {
+        ...source,
+        currentBalance: toMoneyNumber(source.currentBalance),
+        ownerName: source.owner?.displayName ?? null,
+      };
     });
   }
 
@@ -277,6 +285,7 @@ export class MasterDataService {
       provider: string;
       type: PaymentType;
       lastFourDigits: string | null;
+      currentBalance: number;
       isShared: boolean;
       isActive: boolean;
     }>,
@@ -287,9 +296,14 @@ export class MasterDataService {
     if (!existing) throw new NotFoundError('Payment source not found');
 
     return prisma.$transaction(async (tx) => {
+      const { currentBalance, ...rest } = input;
       const updated = await tx.paymentSource.update({
         where: { id },
-        data: input,
+        data: {
+          ...rest,
+          ...(currentBalance !== undefined ? { currentBalance: toDecimal(currentBalance) } : {}),
+        },
+        include: { owner: { select: { id: true, displayName: true } } },
       });
 
       await auditService.log(
@@ -300,13 +314,17 @@ export class MasterDataService {
           actionType: 'PAYMENT_SOURCE_UPDATED',
           module: 'PAYMENT_SOURCES',
           affectedRecordId: id,
-          previousValues: existing,
-          newValues: updated,
+          previousValues: { ...existing, currentBalance: toMoneyNumber(existing.currentBalance) },
+          newValues: { ...updated, currentBalance: toMoneyNumber(updated.currentBalance) },
         },
         tx,
       );
 
-      return updated;
+      return {
+        ...updated,
+        currentBalance: toMoneyNumber(updated.currentBalance),
+        ownerName: updated.owner?.displayName ?? null,
+      };
     });
   }
 
@@ -335,7 +353,7 @@ export class MasterDataService {
         tx,
       );
 
-      return updated;
+      return { ...updated, currentBalance: toMoneyNumber(updated.currentBalance) };
     });
   }
 }

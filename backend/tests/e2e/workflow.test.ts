@@ -119,6 +119,9 @@ describe('End-to-End Financial & Attribution Workflow Tests', () => {
       cashWallet: {
         update: jest.fn().mockResolvedValue({}),
       },
+      paymentSource: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       activityLog: { create: jest.fn().mockResolvedValue({}) },
     };
 

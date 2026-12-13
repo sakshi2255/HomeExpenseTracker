@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.family.expensemanager",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0D9488"
       },
@@ -24,10 +25,18 @@
       ]
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "extra": {
-      "apiBaseUrl": "http://10.0.2.2:4000/api"
+      "apiBaseUrl": "http://10.181.250.251:4000/api"
     }
   }
 }

@@ -14,13 +14,14 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { API_BASE_URL } from '../../config/api.config';
-import { tokenStorage } from '../../services/storage.service';
 import { reportsApi } from '../../services/api.service';
 import { extractApiErrorMessage } from '../../services/apiClient';
-import { useCategories } from '../../hooks/useMasterData';
+import { tokenStorage } from '../../services/storage.service';
+import { useCategories, usePaymentSources } from '../../hooks/useMasterData';
 import { COLORS, SPACING } from '../../theme/theme';
 import { formatINR, formatShortDate } from '../../utils/formatters';
 import { HeaderBar } from '../../components/navigation/HeaderBar';
+import { DropdownOption, DropdownPicker } from '../../components/common/DropdownPicker';
 import {
   EmptyState,
   ErrorState,
@@ -30,27 +31,36 @@ import { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Passbook'>;
 
-const PRESETS = [
-  { key: 'today', label: 'Today' },
-  { key: 'this_week', label: 'Week' },
-  { key: 'this_month', label: 'Month' },
-  { key: 'previous_month', label: 'Last Month' },
-  { key: 'this_year', label: 'Year' },
-  { key: 'all', label: 'All' },
-  { key: 'custom', label: 'Custom' },
+const PRESET_OPTIONS: DropdownOption[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'this_week', label: 'This Week' },
+  { value: 'this_month', label: 'This Month' },
+  { value: 'previous_month', label: 'Last Month' },
+  { value: 'this_year', label: 'This Year' },
+  { value: 'all', label: 'All Time' },
+  { value: 'custom', label: 'Custom Date Range' },
 ];
 
-const TYPES = [
-  { key: 'ALL', label: 'All Types' },
-  { key: 'HOME_EXPENSE', label: 'Home Exp' },
-  { key: 'PERSONAL_EXPENSE', label: 'Personal' },
-  { key: 'DEBT', label: 'Debt' },
-  { key: 'DEBT_REPAYMENT', label: 'Repayment' },
-  { key: 'CASH_TX', label: 'Cash' },
-  { key: 'TRANSFER', label: 'Transfer' },
+const TYPE_OPTIONS: DropdownOption[] = [
+  { value: 'ALL', label: 'All Entry Types' },
+  { value: 'HOME_EXPENSE', label: 'Home Expense' },
+  { value: 'PERSONAL_EXPENSE', label: 'Personal Expense' },
+  { value: 'SALARY_CREDIT', label: 'Salary Credit' },
+  { value: 'DEBT', label: 'Money Lent / Borrowed' },
+  { value: 'DEBT_REPAYMENT', label: 'Debt Repayment' },
+  { value: 'CASH_TX', label: 'Cash Ledger Entry' },
+  { value: 'TRANSFER', label: 'Bank / Cash Transfer' },
 ];
 
-const METHODS = ['', 'CASH', 'UPI', 'BANK_TRANSFER', 'DEBIT_CARD', 'CREDIT_CARD'];
+const METHOD_OPTIONS: DropdownOption[] = [
+  { value: '', label: 'All Payment Modes' },
+  { value: 'CASH', label: 'Cash' },
+  { value: 'UPI', label: 'UPI' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+  { value: 'DEBIT_CARD', label: 'Debit Card' },
+  { value: 'CREDIT_CARD', label: 'Credit Card' },
+  { value: 'OTHER', label: 'Other' },
+];
 
 export function PassbookScreen({ navigation }: Props) {
   const [preset, setPreset] = useState('this_month');
@@ -58,7 +68,8 @@ export function PassbookScreen({ navigation }: Props) {
   const [endDate, setEndDate] = useState('');
   const [entryType, setEntryType] = useState('ALL');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [paymentSourceId, setPaymentSourceId] = useState<number | null>(null);
+  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
@@ -67,6 +78,26 @@ export function PassbookScreen({ navigation }: Props) {
   const [showFilters, setShowFilters] = useState(true);
 
   const categoriesQuery = useCategories();
+  const sourcesQuery = usePaymentSources();
+
+  const categoryOptions: DropdownOption[] = [
+    { value: '', label: 'All Categories' },
+    ...(categoriesQuery.data ?? []).map((c) => ({
+      value: String(c.id),
+      label: c.parent?.name ? `${c.parent.name} → ${c.name}` : c.name,
+      icon: c.icon,
+      color: c.color,
+    })),
+  ];
+
+  const sourceOptions: DropdownOption[] = [
+    { value: '', label: 'All UPI / Bank Accounts' },
+    ...(sourcesQuery.data ?? []).map((s) => ({
+      value: String(s.id),
+      label: s.nickname,
+      subtitle: `${s.type} • ${s.provider}`,
+    })),
+  ];
 
   const buildQueryParams = () => ({
     preset,
@@ -74,6 +105,7 @@ export function PassbookScreen({ navigation }: Props) {
     ...(preset === 'custom' && endDate ? { endDate } : {}),
     entryType,
     ...(paymentMethod ? { paymentMethod } : {}),
+    ...(paymentSourceId ? { paymentSourceId } : {}),
     ...(categoryId ? { categoryId } : {}),
     ...(search.trim() ? { search: search.trim() } : {}),
     ...(minAmount ? { minAmount: Number(minAmount) } : {}),
@@ -89,6 +121,7 @@ export function PassbookScreen({ navigation }: Props) {
       endDate,
       entryType,
       paymentMethod,
+      paymentSourceId,
       categoryId,
       search,
       minAmount,
@@ -160,7 +193,7 @@ export function PassbookScreen({ navigation }: Props) {
       />
 
       {showFilters ? (
-        <View style={styles.filterPanel}>
+        <ScrollView style={styles.filterScroll} contentContainerStyle={styles.filterPanel}>
           <View style={styles.searchRow}>
             <MaterialCommunityIcons name="magnify" size={20} color={COLORS.textMuted} />
             <TextInput
@@ -181,19 +214,26 @@ export function PassbookScreen({ navigation }: Props) {
             </TouchableOpacity>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipLine}>
-            {PRESETS.map((p) => (
-              <TouchableOpacity
-                key={p.key}
-                style={[styles.chip, preset === p.key && styles.chipActive]}
-                onPress={() => setPreset(p.key)}
-              >
-                <Text style={[styles.chipText, preset === p.key && { color: '#FFFFFF' }]}>
-                  {p.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <DropdownPicker
+                label="Date Range"
+                options={PRESET_OPTIONS}
+                selectedValue={preset}
+                searchable={false}
+                onSelect={(val) => setPreset(val ?? 'this_month')}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DropdownPicker
+                label="Entry Type"
+                options={TYPE_OPTIONS}
+                selectedValue={entryType}
+                searchable={false}
+                onSelect={(val) => setEntryType(val ?? 'ALL')}
+              />
+            </View>
+          </View>
 
           {preset === 'custom' ? (
             <View style={styles.twoCol}>
@@ -212,44 +252,32 @@ export function PassbookScreen({ navigation }: Props) {
             </View>
           ) : null}
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipLine}>
-            {TYPES.map((t) => (
-              <TouchableOpacity
-                key={t.key}
-                style={[styles.chip, entryType === t.key && styles.chipNavy]}
-                onPress={() => setEntryType(t.key)}
-              >
-                <Text style={[styles.chipText, entryType === t.key && { color: '#FFFFFF' }]}>
-                  {t.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <DropdownPicker
+                label="Payment Mode"
+                options={METHOD_OPTIONS}
+                selectedValue={paymentMethod}
+                searchable={false}
+                onSelect={(val) => setPaymentMethod(val ?? '')}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DropdownPicker
+                label="UPI / Bank Account"
+                options={sourceOptions}
+                selectedValue={paymentSourceId ? String(paymentSourceId) : ''}
+                onSelect={(val) => setPaymentSourceId(val ? Number(val) : null)}
+              />
+            </View>
+          </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipLine}>
-            {METHODS.map((m) => (
-              <TouchableOpacity
-                key={m || 'ALL_M'}
-                style={[styles.chip, paymentMethod === m && styles.chipActive]}
-                onPress={() => setPaymentMethod(m)}
-              >
-                <Text style={[styles.chipText, paymentMethod === m && { color: '#FFFFFF' }]}>
-                  {m || 'All Modes'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-            {(categoriesQuery.data ?? []).map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={[styles.chip, categoryId === cat.id && styles.chipNavy]}
-                onPress={() => setCategoryId(categoryId === cat.id ? '' : cat.id)}
-              >
-                <Text style={[styles.chipText, categoryId === cat.id && { color: '#FFFFFF' }]}>
-                  {cat.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <DropdownPicker
+            label="Category"
+            options={categoryOptions}
+            selectedValue={categoryId ? String(categoryId) : ''}
+            onSelect={(val) => setCategoryId(val ? Number(val) : null)}
+          />
 
           <View style={styles.twoCol}>
             <TextInput
@@ -267,7 +295,7 @@ export function PassbookScreen({ navigation }: Props) {
               placeholder="Max ₹"
             />
           </View>
-        </View>
+        </ScrollView>
       ) : null}
 
       <View style={styles.exportBar}>
@@ -383,11 +411,14 @@ const styles = StyleSheet.create({
     padding: 6,
     borderRadius: 8,
   },
-  filterPanel: {
+  filterScroll: {
+    maxHeight: 300,
     backgroundColor: COLORS.surface,
-    padding: SPACING.sm,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+  },
+  filterPanel: {
+    padding: SPACING.sm,
     gap: 8,
   },
   searchRow: {
@@ -400,16 +431,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchInput: { flex: 1, fontSize: 14, color: COLORS.textPrimary },
-  chipLine: { gap: 6 },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: COLORS.surfaceVariant,
-  },
-  chipActive: { backgroundColor: COLORS.primary },
-  chipNavy: { backgroundColor: COLORS.secondary },
-  chipText: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
   twoCol: { flexDirection: 'row', gap: 8 },
   smallInput: {
     flex: 1,
@@ -472,10 +493,10 @@ const styles = StyleSheet.create({
   },
   tf: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', paddingHorizontal: 6 },
   colDate: { width: 96 },
-  colType: { width: 110 },
+  colType: { width: 120 },
   colDesc: { width: 200 },
   colCat: { width: 120 },
-  colMode: { width: 140 },
+  colMode: { width: 145 },
   colMember: { width: 100 },
   colAmt: { width: 110, textAlign: 'right' },
 });

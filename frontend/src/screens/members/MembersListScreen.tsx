@@ -43,7 +43,7 @@ export function MembersListScreen({ navigation }: Props) {
       ) : (
         <FlatList
           data={query.data ?? []}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: SPACING.md }}
           ListEmptyComponent={<EmptyState title="No members found" />}
           renderItem={({ item }) => (
@@ -59,7 +59,8 @@ export function MembersListScreen({ navigation }: Props) {
                   {item.displayName} ({item.fullName})
                 </Text>
                 <Text style={styles.meta}>
-                  {item.roleName} • PIN: {item.hasPin ? `${item.pinLength}-digit` : 'Not set'}
+                  {item.roleName}
+                  {item.email ? ` • ${item.email}` : ''}
                 </Text>
               </View>
               <View

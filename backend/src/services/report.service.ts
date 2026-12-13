@@ -16,7 +16,7 @@ interface ReportFilter {
   categoryId?: number;
   paymentSourceId?: number;
   paymentMethod?: PaymentMethod;
-  entryType?: 'ALL' | 'HOME_EXPENSE' | 'PERSONAL_EXPENSE' | 'DEBT' | 'DEBT_REPAYMENT' | 'CASH_TX' | 'TRANSFER';
+  entryType?: 'ALL' | 'HOME_EXPENSE' | 'PERSONAL_EXPENSE' | 'DEBT' | 'DEBT_REPAYMENT' | 'CASH_TX' | 'TRANSFER' | 'SALARY_CREDIT';
   minAmount?: number;
   maxAmount?: number;
   sortOrder?: 'asc' | 'desc';
@@ -27,7 +27,7 @@ interface ReportFilter {
 export interface PassbookRow {
   id: string;
   date: Date;
-  entryType: 'HOME_EXPENSE' | 'PERSONAL_EXPENSE' | 'DEBT' | 'DEBT_REPAYMENT' | 'CASH_TX' | 'TRANSFER';
+  entryType: 'HOME_EXPENSE' | 'PERSONAL_EXPENSE' | 'DEBT' | 'DEBT_REPAYMENT' | 'CASH_TX' | 'TRANSFER' | 'SALARY_CREDIT';
   particulars: string;
   category: string;
   paymentMethod: string;
@@ -548,8 +548,9 @@ export class ReportService {
     const includeRepayment = entryType === 'ALL' || entryType === 'DEBT_REPAYMENT';
     const includeCash = entryType === 'ALL' || entryType === 'CASH_TX';
     const includeTransfer = entryType === 'ALL' || entryType === 'TRANSFER';
+    const includeSalary = entryType === 'ALL' || entryType === 'SALARY_CREDIT';
 
-    const [homeRows, personalRows, debtRows, repaymentRows, cashRows, transferRows] = await Promise.all([
+    const [homeRows, personalRows, debtRows, repaymentRows, cashRows, transferRows, salaryRows] = await Promise.all([
       includeHome
         ? prisma.homeExpense.findMany({
             where: {
@@ -648,6 +649,21 @@ export class ReportService {
               fromPaymentSource: { select: { nickname: true } },
               toWallet: { select: { name: true } },
               accountOwner: { select: { displayName: true } },
+              actualOperator: { select: { displayName: true } },
+            },
+          })
+        : Promise.resolve([]),
+      includeSalary && !filter.categoryId && (!filter.paymentMethod || filter.paymentMethod === PaymentMethod.UPI || filter.paymentMethod === PaymentMethod.BANK_TRANSFER)
+        ? prisma.salaryCredit.findMany({
+            where: {
+              householdId: auth.householdId,
+              ...(filter.memberId ? { userId: filter.memberId } : { userId: auth.accountOwnerId }),
+              ...(filter.paymentSourceId ? { paymentSourceId: filter.paymentSourceId } : {}),
+              ...(dateFilter ? { creditedDate: dateFilter } : {}),
+            },
+            include: {
+              paymentSource: { select: { nickname: true, type: true } },
+              user: { select: { displayName: true } },
               actualOperator: { select: { displayName: true } },
             },
           })
@@ -763,6 +779,24 @@ export class ReportService {
       });
     }
 
+    for (const sc of salaryRows) {
+      const amt = toMoneyNumber(sc.amount);
+      rawRows.push({
+        id: `salary_${sc.id}`,
+        date: sc.creditedDate,
+        entryType: 'SALARY_CREDIT',
+        particulars: `Salary Credited: ${sc.title}`,
+        category: 'Salary Credit',
+        paymentMethod: sc.paymentSource.type,
+        paymentSource: sc.paymentSource.nickname,
+        memberName: sc.user.displayName,
+        operatorName: sc.actualOperator.displayName,
+        entryMode: 'SELF',
+        debit: 0,
+        credit: amt,
+      });
+    }
+
     const searchTerm = filter.search?.trim().toLowerCase();
     const filtered = rawRows.filter((row) => {
       const amt = row.debit > 0 ? row.debit : row.credit;
@@ -852,29 +886,158 @@ export class ReportService {
       };
     }
 
-    // PDF export using pdfkit
+    // PDF export using pdfkit with crisp bordered table layout
     const buffer = await new Promise<Buffer>((resolve, reject) => {
-      const doc = new PDFDocument({ margin: 40, size: 'A4' });
+      const doc = new PDFDocument({ margin: 28, size: 'A4', layout: 'landscape' });
       const chunks: Buffer[] = [];
       doc.on('data', (chunk) => chunks.push(chunk));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      doc.fontSize(18).fillColor('#0D9488').text('Family Expense Manager Report');
-      doc.fontSize(11).fillColor('#334155').text(`Report Type: ${reportType.toUpperCase()}`);
-      doc.text(`Generated At (UTC): ${new Date().toISOString()}`);
-      doc.moveDown();
+      const pageLeft = doc.page.margins.left;
+      const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+      const pageBottom = doc.page.height - doc.page.margins.bottom;
+
+      // Top Header Banner
+      doc.rect(pageLeft, 24, pageWidth, 44).fill('#0F172A');
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(15)
+        .fillColor('#FFFFFF')
+        .text('Family Expense Manager - Statement Export', pageLeft + 12, 33);
+      doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#CBD5E1')
+        .text(
+          `Report: ${reportType.toUpperCase()}   |   Rows: ${items.length}   |   Generated: ${new Date().toISOString().slice(0, 19).replace('T', ' ')} UTC`,
+          pageLeft + 12,
+          52,
+        );
+
+      let cursorY = 78;
 
       if (items.length === 0) {
-        doc.fontSize(12).text('No records found for the selected filters.');
-      } else {
-        items.slice(0, 200).forEach((row, index) => {
-          const line = Object.entries(row)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(' | ');
-          doc.fontSize(9).fillColor('#0F172A').text(`${index + 1}. ${line}`);
-          doc.moveDown(0.35);
-        });
+        doc
+          .font('Helvetica')
+          .fontSize(11)
+          .fillColor('#475569')
+          .text('No records found for the selected filters.', pageLeft, cursorY + 12);
+        doc.end();
+        return;
+      }
+
+      const headers = Object.keys(items[0]);
+      const colDefs =
+        reportType === 'passbook'
+          ? [
+              { key: 'Date', label: 'Date', width: 62, align: 'left' as const },
+              { key: 'Type', label: 'Entry Type', width: 78, align: 'left' as const },
+              { key: 'Particulars', label: 'Particulars', width: 174, align: 'left' as const },
+              { key: 'Category', label: 'Category', width: 92, align: 'left' as const },
+              { key: 'PaymentMethod', label: 'Mode', width: 68, align: 'left' as const },
+              { key: 'PaymentSource', label: 'Account / UPI', width: 92, align: 'left' as const },
+              { key: 'Member', label: 'Member', width: 58, align: 'left' as const },
+              { key: 'DebitINR', label: 'Debit (INR)', width: 54, align: 'right' as const },
+              { key: 'CreditINR', label: 'Credit (INR)', width: 54, align: 'right' as const },
+              { key: 'NetBalanceINR', label: 'Net (INR)', width: 54, align: 'right' as const },
+            ]
+          : headers.map((h) => ({
+              key: h,
+              label: h.replace(/([A-Z])/g, ' $1').trim(),
+              width: Math.floor(pageWidth / headers.length),
+              align: /Amount|INR|Debit|Credit|Balance|Transactions/i.test(h)
+                ? ('right' as const)
+                : ('left' as const),
+            }));
+
+      const totalTableWidth = colDefs.reduce((s, c) => s + c.width, 0);
+      const headerHeight = 24;
+      const rowHeight = 22;
+
+      const drawHeaderRow = (y: number) => {
+        doc.rect(pageLeft, y, totalTableWidth, headerHeight).fill('#0D9488');
+        let x = pageLeft;
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('#FFFFFF');
+        for (const col of colDefs) {
+          doc.text(col.label, x + 4, y + 7, {
+            width: col.width - 8,
+            align: col.align,
+            lineBreak: false,
+            ellipsis: true,
+          });
+          x += col.width;
+        }
+        return y + headerHeight;
+      };
+
+      // Summary totals bar for passbook
+      if (reportType === 'passbook') {
+        const sumDebit = items.reduce((s, r) => s + Number(r.DebitINR || 0), 0);
+        const sumCredit = items.reduce((s, r) => s + Number(r.CreditINR || 0), 0);
+        const net = sumCredit - sumDebit;
+        doc.rect(pageLeft, cursorY, totalTableWidth, 24).fill('#F1F5F9');
+        doc.rect(pageLeft, cursorY, totalTableWidth, 24).strokeColor('#CBD5E1').lineWidth(0.75).stroke();
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .fillColor('#0F172A')
+          .text(
+            `Total Debit: INR ${sumDebit.toFixed(2)}     |     Total Credit: INR ${sumCredit.toFixed(2)}     |     Net Flow: ${net >= 0 ? '+' : ''}INR ${net.toFixed(2)}`,
+            pageLeft + 10,
+            cursorY + 7,
+          );
+        cursorY += 32;
+      }
+
+      cursorY = drawHeaderRow(cursorY);
+
+      const exportRows = items.slice(0, 500);
+      for (let i = 0; i < exportRows.length; i += 1) {
+        if (cursorY + rowHeight > pageBottom) {
+          doc.addPage({ margin: 28, size: 'A4', layout: 'landscape' });
+          cursorY = drawHeaderRow(28);
+        }
+
+        const row = exportRows[i];
+        doc.rect(pageLeft, cursorY, totalTableWidth, rowHeight).fill(i % 2 === 0 ? '#FFFFFF' : '#F8FAFC');
+        doc.rect(pageLeft, cursorY, totalTableWidth, rowHeight).strokeColor('#CBD5E1').lineWidth(0.5).stroke();
+
+        let x = pageLeft;
+        for (const col of colDefs) {
+          const rawVal = row[col.key] ?? '';
+          const formattedVal =
+            typeof rawVal === 'number' && /INR|Amount/i.test(col.key)
+              ? rawVal.toFixed(2)
+              : String(rawVal);
+
+          let textColor = '#0F172A';
+          if (col.key === 'DebitINR' && Number(rawVal) > 0) textColor = '#DC2626';
+          else if (col.key === 'CreditINR' && Number(rawVal) > 0) textColor = '#16A34A';
+
+          doc
+            .font(col.key === 'DebitINR' || col.key === 'CreditINR' || col.key === 'NetBalanceINR' ? 'Helvetica-Bold' : 'Helvetica')
+            .fontSize(7.5)
+            .fillColor(textColor)
+            .text(formattedVal, x + 4, cursorY + 6, {
+              width: col.width - 8,
+              align: col.align,
+              lineBreak: false,
+              ellipsis: true,
+            });
+
+          x += col.width;
+          if (x < pageLeft + totalTableWidth) {
+            doc
+              .moveTo(x, cursorY)
+              .lineTo(x, cursorY + rowHeight)
+              .strokeColor('#E2E8F0')
+              .lineWidth(0.5)
+              .stroke();
+          }
+        }
+
+        cursorY += rowHeight;
       }
 
       doc.end();

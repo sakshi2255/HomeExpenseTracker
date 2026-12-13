@@ -23,7 +23,6 @@ export function RegisterFamilyScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [pin, setPin] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState<'en' | 'gu'>('en');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,10 +44,6 @@ export function RegisterFamilyScreen({ navigation }: Props) {
       setErrorMsg('Passwords do not match');
       return;
     }
-    if (pin.trim() && !/^\d{4}(\d{2})?$/.test(pin.trim())) {
-      setErrorMsg('Personal PIN must be 4 or 6 numeric digits (or leave blank)');
-      return;
-    }
 
     try {
       setLoading(true);
@@ -61,7 +56,6 @@ export function RegisterFamilyScreen({ navigation }: Props) {
         email: email.trim(),
         phone: phone.trim() || null,
         password,
-        pin: pin.trim() || undefined,
         preferredLanguage,
       });
     } catch (err) {
@@ -165,18 +159,6 @@ export function RegisterFamilyScreen({ navigation }: Props) {
           onChangeText={setConfirmPassword}
           secureTextEntry={!showPassword}
           placeholder="Re-enter password"
-          placeholderTextColor={COLORS.textMuted}
-        />
-
-        <Text style={styles.label}>Personal Quick PIN (4 or 6 digits, Optional)</Text>
-        <TextInput
-          style={styles.input}
-          value={pin}
-          onChangeText={setPin}
-          keyboardType="number-pad"
-          maxLength={6}
-          secureTextEntry
-          placeholder="Optional personal PIN"
           placeholderTextColor={COLORS.textMuted}
         />
 

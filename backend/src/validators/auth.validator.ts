@@ -18,6 +18,22 @@ export const pinLoginSchema = z.object({
   deviceInfo: z.string().max(255).optional(),
 });
 
+export const familyLoginSchema = z.object({
+  userId: positiveIntId('Valid member ID is required'),
+  familyPin: z.string().regex(/^\d{4}$/, '4-digit Family PIN is required'),
+  deviceInfo: z.string().max(255).optional(),
+});
+
+export const resetFamilyPinSchema = z
+  .object({
+    currentFamilyPin: z.string().regex(/^\d{4}$/, 'Current Family PIN must be 4 digits').optional(),
+    currentPassword: z.string().min(6).optional(),
+    newFamilyPin: z.string().regex(/^\d{4}$/, 'New Family PIN must be exactly 4 numeric digits'),
+  })
+  .refine((d) => Boolean(d.currentFamilyPin || d.currentPassword), {
+    message: 'Enter either your current 4-digit Family PIN or your account password',
+  });
+
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(10, 'Refresh token is required'),
 });

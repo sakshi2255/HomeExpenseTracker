@@ -164,7 +164,7 @@ export function ExpenseForm({
   const paymentSourceOptions: DropdownOption[] = paymentSources.map((src) => ({
     value: String(src.id),
     label: `${src.nickname}${src.lastFourDigits ? ` ••${src.lastFourDigits}` : ''}`,
-    subtitle: `${src.type} • ${src.provider}`,
+    subtitle: `${src.type} • ${src.provider} • Bal: ₹${Number(src.currentBalance ?? 0).toFixed(0)}`,
     icon: src.type === 'CASH' ? 'cash' : src.type === 'UPI' ? 'qrcode' : 'bank',
     color: COLORS.secondary,
   }));

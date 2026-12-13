@@ -11,6 +11,8 @@ import {
   MemberProfileCard,
   PaymentSource,
   RegisteredHousehold,
+  SalaryCreditRecord,
+  SalaryRecord,
 } from '../types/models';
 
 export const authApi = {
@@ -74,6 +76,14 @@ export const authApi = {
       pinResetRequired?: boolean;
     };
   },
+  loginWithFamilyPin: async (payload: { userId: number; familyPin: string }) => {
+    const res = await apiClient.post('/auth/family-login', payload);
+    return res.data.data as {
+      accessToken: string;
+      refreshToken: string;
+      user: AuthenticatedUser;
+    };
+  },
   logout: async () => {
     await apiClient.post('/auth/logout');
   },
@@ -100,6 +110,14 @@ export const authApi = {
   resetPin: async (payload: { targetUserId?: number; currentPassword?: string; newPin: string }) => {
     const res = await apiClient.post('/auth/reset-pin', payload);
     return res.data.data;
+  },
+  resetFamilyPin: async (payload: {
+    currentFamilyPin?: string;
+    currentPassword?: string;
+    newFamilyPin: string;
+  }) => {
+    const res = await apiClient.post('/auth/reset-family-pin', payload);
+    return res.data.data as { householdId: number; updated: boolean };
   },
 };
 
@@ -367,6 +385,55 @@ export const adminApi = {
   },
   markNotificationRead: async (id: number) => {
     const res = await apiClient.patch(`/notifications/${id}/read`);
+    return res.data.data;
+  },
+};
+
+export const salariesApi = {
+  list: async (): Promise<{ salaries: SalaryRecord[]; credits: SalaryCreditRecord[] }> => {
+    const res = await apiClient.get('/salaries');
+    return res.data.data;
+  },
+  create: async (payload: {
+    title: string;
+    amount: number;
+    paymentSourceId: number;
+    creditDay?: number | null;
+    notes?: string | null;
+  }): Promise<SalaryRecord> => {
+    const res = await apiClient.post('/salaries', payload);
+    return res.data.data;
+  },
+  update: async (
+    id: number,
+    payload: Partial<{
+      title: string;
+      amount: number;
+      paymentSourceId: number;
+      creditDay: number | null;
+      notes: string | null;
+      isActive: boolean;
+    }>,
+  ): Promise<SalaryRecord> => {
+    const res = await apiClient.put(`/salaries/${id}`, payload);
+    return res.data.data;
+  },
+  delete: async (id: number) => {
+    const res = await apiClient.delete(`/salaries/${id}`);
+    return res.data.data;
+  },
+  credit: async (
+    id: number,
+    payload?: { amount?: number; paymentSourceId?: number; creditedDate?: string; notes?: string | null },
+  ) => {
+    const res = await apiClient.post(`/salaries/${id}/credit`, payload ?? {});
+    return res.data.data as {
+      credit: SalaryCreditRecord;
+      paymentSource: PaymentSource;
+    };
+  },
+  deleteCredit: async (creditId: number) => {
+    const res = await apiClient.delete(`/salaries/credits/${creditId}`);
     return res.data.data;
   },
 };

@@ -52,6 +52,7 @@ export interface PaymentSourceDto {
   provider: string;
   type: PaymentType;
   lastFourDigits: string | null;
+  currentBalance: number;
   isShared: boolean;
   isActive: boolean;
 }

@@ -49,6 +49,13 @@ export function QuickAddHubScreen() {
       color: COLORS.success,
       onPress: () => navigation.navigate('CashTransactionEntry', {}),
     },
+    {
+      title: 'Salary & Credit Balance',
+      subtitle: 'Add/edit salary setup or credit salary to UPI/Bank account',
+      icon: 'cash-check',
+      color: '#16A34A',
+      onPress: () => navigation.navigate('SalaryList'),
+    },
   ];
 
   return (

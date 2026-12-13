@@ -36,6 +36,7 @@ describe('Frontend Screen & Form Tests', () => {
       unlockedFamily: null,
       unlockFamily: jest.fn(),
       lockFamily: jest.fn(),
+      loginWithFamilyPin: jest.fn(),
       loginWithPassword: jest.fn(),
     });
 
@@ -48,18 +49,19 @@ describe('Frontend Screen & Form Tests', () => {
     expect(getByText('Unlock Family')).toBeTruthy();
   });
 
-  it('renders family member name tiles after family is unlocked and navigates on tap', async () => {
+  it('renders family member name tiles after family is unlocked and opens Family PIN sign-in prompt', async () => {
     (useAuth as jest.Mock).mockReturnValue({
-      unlockedFamily: { id: 'h1', name: 'Shah Family', currency: 'INR' },
+      unlockedFamily: { id: 1, name: 'Shah Family', currency: 'INR' },
       unlockFamily: jest.fn(),
       lockFamily: jest.fn(),
+      loginWithFamilyPin: jest.fn(),
       loginWithPassword: jest.fn(),
     });
 
     (authApi.getProfiles as jest.Mock).mockResolvedValue([
       {
-        id: 'u1',
-        householdId: 'h1',
+        id: 1,
+        householdId: 1,
         householdName: 'Shah Family',
         fullName: 'Mom Patel',
         displayName: 'Mom',
@@ -69,7 +71,7 @@ describe('Frontend Screen & Form Tests', () => {
         preferredLanguage: 'gu',
         roleCode: 'FAMILY_MEMBER',
         roleName: 'Family Member',
-        hasPin: true,
+        hasPin: false,
         pinLength: 4,
         pinResetRequired: false,
         lastLoginAt: null,
@@ -89,12 +91,10 @@ describe('Frontend Screen & Form Tests', () => {
     });
 
     fireEvent.press(getByText('Mom'));
-    expect(navigateMock).toHaveBeenCalledWith(
-      'PinLogin',
-      expect.objectContaining({
-        profile: expect.objectContaining({ id: 'u1', displayName: 'Mom' }),
-      }),
-    );
+    await waitFor(() => {
+      expect(getByText('Sign in as Mom')).toBeTruthy();
+      expect(getByText('Sign In with Family PIN')).toBeTruthy();
+    });
   });
 
   it('validates ExpenseForm required amount and description before submit', async () => {
@@ -103,7 +103,7 @@ describe('Frontend Screen & Form Tests', () => {
       <ExpenseForm
         categories={[
           {
-            id: '11111111-1111-1111-1111-111111111111',
+            id: 1,
             name: 'Groceries',
             nameGu: 'કરિયાણું',
             scope: 'HOME',

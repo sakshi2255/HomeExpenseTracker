@@ -1,146 +1,174 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { adminApi, reportsApi } from '../../services/api.service';
+import { adminApi } from '../../services/api.service';
 import { extractApiErrorMessage } from '../../services/apiClient';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../theme/theme';
-import { formatINR } from '../../utils/formatters';
+import { formatDateTime } from '../../utils/formatters';
 import { HeaderBar } from '../../components/navigation/HeaderBar';
 import { ErrorState, LoadingState } from '../../components/common/StateComponents';
 import { SummaryMetricCard } from '../../components/cards/SummaryCards';
-import { CategoryBreakdownChart, SimpleBarChart } from '../../components/charts/SimpleCharts';
 import { RootStackParamList } from '../../navigation/types';
-import { useLanguage } from '../../context/LanguageContext';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'AdminDashboard'>;
+type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-export function AdminDashboardScreen({ navigation }: Props) {
-  const { t } = useLanguage();
-  const [preset, setPreset] = useState('this_month');
-
-  const dashQuery = useQuery({
-    queryKey: ['admin-report-dashboard', preset],
-    queryFn: () => reportsApi.getDashboard({ preset }),
-  });
+export function AdminDashboardScreen() {
+  const navigation = useNavigation<Nav>();
 
   const adminQuery = useQuery({
     queryKey: ['admin-system-dashboard'],
     queryFn: adminApi.getDashboard,
   });
 
-  const isLoading = dashQuery.isLoading || adminQuery.isLoading;
-  const error = dashQuery.error || adminQuery.error;
-
-  const refetchAll = () => {
-    dashQuery.refetch();
-    adminQuery.refetch();
-  };
-
-  const summary = dashQuery.data?.summary;
   const counts = adminQuery.data?.counts;
+  const families: Array<{
+    id: number;
+    name: string;
+    currency: string;
+    memberCount: number;
+    isActive: boolean;
+    createdAt: string;
+  }> = adminQuery.data?.families ?? [];
+  const users: Array<{
+    id: number;
+    fullName: string;
+    displayName: string;
+    email: string | null;
+    householdName: string;
+    status: string;
+    lastLoginAt: string | null;
+  }> = adminQuery.data?.users ?? [];
+  const recentLogins: Array<{
+    id: number;
+    authMethod: string;
+    createdAt: string;
+    user: { displayName: string; fullName: string };
+    household: { name: string };
+  }> = adminQuery.data?.recentLogins ?? [];
 
   return (
     <View style={styles.screen}>
       <HeaderBar
-        title={t('adminPanel')}
-        subtitle="Household Control & Analytics"
-        onBack={() => navigation.goBack()}
+        title="Developer Admin Monitor"
+        subtitle="Total Users & Platform Activity Tracking"
+        onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
       />
 
-      <View style={styles.filterRow}>
-        {(['today', 'this_week', 'this_month', 'previous_month'] as const).map((p) => (
-          <TouchableOpacity
-            key={p}
-            style={[styles.chip, preset === p && styles.chipActive]}
-            onPress={() => setPreset(p)}
-          >
-            <Text style={[styles.chipText, preset === p && { color: '#FFFFFF' }]}>
-              {p.replace('_', ' ').toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {isLoading ? (
+      {adminQuery.isLoading ? (
         <LoadingState />
-      ) : error ? (
-        <ErrorState message={extractApiErrorMessage(error)} onRetry={refetchAll} />
+      ) : adminQuery.error ? (
+        <ErrorState
+          message={extractApiErrorMessage(adminQuery.error)}
+          onRetry={adminQuery.refetch}
+        />
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={false} onRefresh={refetchAll} />}
+          refreshControl={
+            <RefreshControl refreshing={adminQuery.isRefetching} onRefresh={adminQuery.refetch} />
+          }
         >
           <View style={styles.grid}>
             <SummaryMetricCard
-              title="Household Spend"
-              value={formatINR(summary?.householdTotal)}
-              icon="home-analytics"
+              title="Total Users"
+              value={String(counts?.totalUsers ?? 0)}
+              subtitle={`${counts?.activeUsers ?? 0} Active • ${counts?.inactiveUsers ?? 0} Inactive`}
+              icon="account-group"
               accentColor={COLORS.primary}
             />
             <SummaryMetricCard
-              title="Cash vs Online"
-              value={`${formatINR(summary?.cashExpenseTotal)}`}
-              subtitle={`Online: ${formatINR(summary?.onlineExpenseTotal)}`}
-              icon="credit-card-check"
+              title="Registered Families"
+              value={String(counts?.totalFamilies ?? 0)}
+              subtitle="Active households"
+              icon="home-account"
+              accentColor={COLORS.secondary}
+            />
+            <SummaryMetricCard
+              title="Total Activities"
+              value={String(counts?.totalActivities ?? 0)}
+              subtitle="Tap to view all logs"
+              icon="history"
+              accentColor={COLORS.success}
+              onPress={() => navigation.navigate('ActivityDashboard')}
+            />
+            <SummaryMetricCard
+              title="Recent Logins"
+              value={String(counts?.recentLoginCount ?? 0)}
+              subtitle="Across all families"
+              icon="login-variant"
               accentColor="#0284C7"
             />
-            <SummaryMetricCard
-              title="Active Members"
-              value={`${counts?.activeMembers ?? 0} / ${counts?.registeredMembers ?? 0}`}
-              subtitle={`Pending Status: ${counts?.membersPendingSubmission ?? 0}`}
-              icon="account-group"
-              accentColor={COLORS.success}
-              onPress={() => navigation.navigate('MembersList')}
-            />
-            <SummaryMetricCard
-              title="Total Transactions"
-              value={String(counts?.totalTransactions ?? 0)}
-              subtitle={`Lent: ${formatINR(summary?.outstandingLent)}`}
-              icon="database-check"
-              accentColor={COLORS.warning}
-            />
           </View>
 
-          <View style={styles.adminMenu}>
-            {[
-              { title: 'Manage Members', icon: 'account-multiple-plus', route: 'MembersList' as const },
-              { title: 'Activity & Audit Logs', icon: 'history', route: 'ActivityDashboard' as const },
-              { title: 'Categories', icon: 'shape', route: 'CategoriesList' as const },
-              { title: 'Payment Sources', icon: 'credit-card-multiple', route: 'PaymentSourcesList' as const },
-              { title: 'Monthly Submissions', icon: 'calendar-check', route: 'MonthlySubmissions' as const },
-              { title: 'Reports & Export', icon: 'chart-bar', route: 'Reports' as const },
-            ].map((item) => (
-              <TouchableOpacity
-                key={item.title}
-                style={styles.menuCard}
-                onPress={() => navigation.navigate(item.route)}
+          <Text style={styles.sectionTitle}>Registered Families</Text>
+          {families.map((fam) => (
+            <View key={fam.id} style={styles.cardRow}>
+              <MaterialCommunityIcons name="home-group" size={24} color={COLORS.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>{fam.name}</Text>
+                <Text style={styles.rowSub}>
+                  Members: {fam.memberCount} • Currency: {fam.currency}
+                </Text>
+              </View>
+              <Text style={styles.badgeActive}>{fam.isActive ? 'ACTIVE' : 'INACTIVE'}</Text>
+            </View>
+          ))}
+
+          <Text style={[styles.sectionTitle, { marginTop: SPACING.md }]}>
+            All App Users ({users.length})
+          </Text>
+          {users.map((u) => (
+            <View key={u.id} style={styles.cardRow}>
+              <MaterialCommunityIcons name="account-circle" size={26} color={COLORS.secondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>
+                  {u.fullName} ({u.displayName})
+                </Text>
+                <Text style={styles.rowSub}>
+                  Family: {u.householdName}
+                  {u.email ? ` • ${u.email}` : ''}
+                </Text>
+                <Text style={styles.rowTime}>
+                  Last Login: {u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'Never'}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.statusText,
+                  { color: u.status === 'ACTIVE' ? COLORS.success : COLORS.error },
+                ]}
               >
-                <MaterialCommunityIcons
-                  name={item.icon as keyof typeof MaterialCommunityIcons.glyphMap}
-                  size={26}
-                  color={COLORS.primary}
-                />
-                <Text style={styles.menuTitle}>{item.title}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+                {u.status}
+              </Text>
+            </View>
+          ))}
 
-          <CategoryBreakdownChart
-            title="Category-wise Household Expenditure"
-            data={dashQuery.data?.categoryBreakdown ?? []}
-          />
+          <Text style={[styles.sectionTitle, { marginTop: SPACING.md }]}>
+            Recent User Logins
+          </Text>
+          {recentLogins.map((login) => (
+            <View key={login.id} style={styles.cardRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>
+                  {login.user.fullName} ({login.household.name})
+                </Text>
+                <Text style={styles.rowSub}>
+                  Method: {login.authMethod} • {formatDateTime(login.createdAt)}
+                </Text>
+              </View>
+            </View>
+          ))}
 
-          <SimpleBarChart
-            title="Member-wise Contributions"
-            data={(dashQuery.data?.memberContributions ?? []).map(
-              (m: { displayName: string; total: number }) => ({
-                label: m.displayName,
-                value: m.total,
-              }),
-            )}
-          />
+          <TouchableOpacity
+            style={styles.logLinkBtn}
+            onPress={() => navigation.navigate('ActivityDashboard')}
+          >
+            <MaterialCommunityIcons name="format-list-bulleted" size={22} color="#FFFFFF" />
+            <Text style={styles.logLinkText}>Open Full User Activity Logs</Text>
+          </TouchableOpacity>
         </ScrollView>
       )}
     </View>
@@ -149,35 +177,42 @@ export function AdminDashboardScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    padding: 10,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    flexWrap: 'wrap',
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: COLORS.surfaceVariant,
-  },
-  chipActive: { backgroundColor: COLORS.primary },
-  chipText: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
   content: { padding: SPACING.md, paddingBottom: 32 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: SPACING.md },
-  adminMenu: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: SPACING.md },
-  menuCard: {
-    width: '48%',
+  sectionTitle: { ...TYPOGRAPHY.h3, marginBottom: 8 },
+  cardRow: {
     backgroundColor: COLORS.surface,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.md,
+    padding: 12,
+    marginBottom: 8,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+  },
+  rowTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
+  rowSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  rowTime: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
+  badgeActive: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.success,
+    backgroundColor: COLORS.successLight,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  statusText: { fontSize: 11, fontWeight: '800' },
+  logLinkBtn: {
+    marginTop: SPACING.md,
+    backgroundColor: COLORS.secondary,
+    borderRadius: 12,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
   },
-  menuTitle: { ...TYPOGRAPHY.body, fontWeight: '700', textAlign: 'center' },
+  logLinkText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
 });

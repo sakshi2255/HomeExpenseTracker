@@ -1,11 +1,23 @@
-import { ExpenseCategory, ExpenseRecord, MemberProfileCard, PaymentSource, RoleCode } from '../types/models';
+import {
+  ExpenseCategory,
+  ExpenseRecord,
+  MemberProfileCard,
+  PaymentSource,
+  RoleCode,
+  SalaryRecord,
+} from '../types/models';
 
 export type AuthStackParamList = {
   ProfileSelection: undefined;
-  PinLogin: { profile: MemberProfileCard };
   PasswordLogin: { profile?: MemberProfileCard };
   RegisterFamily: undefined;
   RegisterMember: undefined;
+};
+
+export type AdminTabParamList = {
+  AdminUsersTab: undefined;
+  AdminActivityTab: undefined;
+  AdminAccountTab: undefined;
 };
 
 export type MainTabParamList = {
@@ -63,4 +75,6 @@ export type RootStackParamList = {
   AppSettings: undefined;
   BackupRestore: undefined;
   AccessDenied: undefined;
+  SalaryList: undefined;
+  AddEditSalary: { salary?: SalaryRecord } | undefined;
 };

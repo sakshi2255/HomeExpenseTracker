@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 // ============================================================================
@@ -143,6 +144,8 @@ model Household {
   notificationPreferences   NotificationPreference[]
   householdSettings         HouseholdSetting?
   applicationSettings       ApplicationSetting[]
+  salaries                  Salary[]
+  salaryCredits             SalaryCredit[]
 
   @@map("households")
 }
@@ -244,6 +247,9 @@ model User {
   monthlySubmissionsUpdated MonthlySubmission[]    @relation("SubmissionUpdater")
   notifications             Notification[]
   notificationPreference    NotificationPreference?
+  salariesOwned             Salary[]               @relation("SalaryOwner")
+  salaryCreditsOwned        SalaryCredit[]         @relation("SalaryCreditOwner")
+  salaryCreditsOperated     SalaryCredit[]         @relation("SalaryCreditOperator")
 
   @@index([householdId])
   @@index([householdId, status])
@@ -394,6 +400,7 @@ model PaymentSource {
   provider       String      @db.VarChar(80)
   type           PaymentType
   lastFourDigits String?     @map("last_four_digits") @db.VarChar(4)
+  currentBalance Decimal     @default(0) @map("current_balance") @db.Decimal(14, 2)
   isShared       Boolean     @default(false) @map("is_shared")
   isActive       Boolean     @default(true) @map("is_active")
   deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz
@@ -409,6 +416,8 @@ model PaymentSource {
   debtRepayments   DebtRepayment[]
   transfersFrom    FinancialTransfer[] @relation("TransferFromSource")
   transfersTo      FinancialTransfer[] @relation("TransferToSource")
+  salaries         Salary[]
+  salaryCredits    SalaryCredit[]
 
   @@index([householdId, isActive])
   @@index([householdId, ownerId])
@@ -803,4 +812,54 @@ model ApplicationSetting {
 
   @@unique([householdId, key])
   @@map("application_settings")
+}
+
+// ============================================================================
+// 8. SALARY MANAGEMENT & CREDITS
+// ============================================================================
+
+model Salary {
+  id              Int       @id @default(autoincrement())
+  householdId     Int       @map("household_id")
+  userId          Int       @map("user_id")
+  paymentSourceId Int       @map("payment_source_id")
+  title           String    @default("Monthly Salary") @db.VarChar(120)
+  amount          Decimal   @db.Decimal(14, 2)
+  creditDay       Int?      @map("credit_day")
+  notes           String?   @db.VarChar(500)
+  lastCreditedAt  DateTime? @map("last_credited_at") @db.Timestamptz
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  household     Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user          User           @relation("SalaryOwner", fields: [userId], references: [id], onDelete: Cascade)
+  paymentSource PaymentSource  @relation(fields: [paymentSourceId], references: [id], onDelete: Restrict)
+  credits       SalaryCredit[]
+
+  @@index([householdId, userId, isActive])
+  @@map("salaries")
+}
+
+model SalaryCredit {
+  id               Int      @id @default(autoincrement())
+  householdId      Int      @map("household_id")
+  salaryId         Int?     @map("salary_id")
+  userId           Int      @map("user_id")
+  actualOperatorId Int      @map("actual_operator_id")
+  paymentSourceId  Int      @map("payment_source_id")
+  title            String   @db.VarChar(120)
+  amount           Decimal  @db.Decimal(14, 2)
+  creditedDate     DateTime @map("credited_date") @db.Timestamptz
+  notes            String?  @db.VarChar(500)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  household      Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  salary         Salary?       @relation(fields: [salaryId], references: [id], onDelete: SetNull)
+  user           User          @relation("SalaryCreditOwner", fields: [userId], references: [id], onDelete: Cascade)
+  actualOperator User          @relation("SalaryCreditOperator", fields: [actualOperatorId], references: [id])
+  paymentSource  PaymentSource @relation(fields: [paymentSourceId], references: [id], onDelete: Restrict)
+
+  @@index([householdId, userId, creditedDate])
+  @@map("salary_credits")
 }

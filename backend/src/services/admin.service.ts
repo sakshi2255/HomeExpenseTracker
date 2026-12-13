@@ -6,108 +6,96 @@ import { ForbiddenError, NotFoundError } from '../utils/appError';
 import { AuthenticatedContext } from '../types/auth.types';
 
 export class AdminService {
-  async getAdminDashboard(householdId: number) {
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = now.getUTCMonth() + 1;
-
+  // Developer / Project Admin Dashboard: strictly shows total users, families & user activity across ALL households
+  async getAdminDashboard(_adminHouseholdId: number) {
     const [
-      members,
-      homeCount,
-      personalCount,
-      debtCount,
-      submissions,
-      recentEdits,
-      recentDeletions,
+      households,
+      users,
       recentLogins,
       recentActivity,
+      totalActivities,
     ] = await Promise.all([
-      prisma.user.findMany({
-        where: { householdId },
-        include: { role: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.homeExpense.count({ where: { householdId, isDeleted: false } }),
-      prisma.personalExpense.count({ where: { householdId, isDeleted: false } }),
-      prisma.debt.count({ where: { householdId, isDeleted: false } }),
-      prisma.monthlySubmission.findMany({
-        where: { householdId, year, month },
-      }),
-      prisma.activityLog.findMany({
-        where: { householdId, actionType: { contains: 'UPDATED' } },
-        include: { actor: { select: { id: true, displayName: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      prisma.activityLog.findMany({
-        where: { householdId, actionType: { contains: 'DELETED' } },
-        include: { actor: { select: { id: true, displayName: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      prisma.loginSession.findMany({
-        where: { householdId },
-        include: { user: { select: { id: true, displayName: true, fullName: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 15,
-      }),
-      prisma.activityLog.findMany({
-        where: { householdId },
+      prisma.household.findMany({
+        where: { name: { not: 'System Administration' } },
         include: {
-          actor: { select: { id: true, displayName: true } },
-          accountOwner: { select: { id: true, displayName: true } },
+          _count: { select: { users: true } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 15,
       }),
+      prisma.user.findMany({
+        where: { role: { code: { not: RoleCode.SUPER_ADMIN } } },
+        include: {
+          role: true,
+          household: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.loginSession.findMany({
+        where: { user: { role: { code: { not: RoleCode.SUPER_ADMIN } } } },
+        include: {
+          user: { select: { id: true, displayName: true, fullName: true } },
+          household: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.activityLog.findMany({
+        include: {
+          actor: { select: { id: true, displayName: true, fullName: true } },
+          accountOwner: { select: { id: true, displayName: true } },
+          household: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      }),
+      prisma.activityLog.count(),
     ]);
 
-    const subMap = new Map(submissions.map((s) => [s.userId, s]));
-    const activeMembers = members.filter((m) => m.status === UserStatus.ACTIVE);
-    const inactiveMembers = members.filter((m) => m.status !== UserStatus.ACTIVE);
-
-    const membersPendingSubmission = activeMembers.filter((m) => {
-      const sub = subMap.get(m.id);
-      return !sub || sub.status === SubmissionStatus.PENDING;
-    });
-
-    const membersSubmitted = activeMembers.filter((m) => {
-      const sub = subMap.get(m.id);
-      return sub && (sub.status === SubmissionStatus.COMPLETED || sub.status === SubmissionStatus.NO_EXPENSES);
-    });
+    const activeUsers = users.filter((u) => u.status === UserStatus.ACTIVE);
+    const inactiveUsers = users.filter((u) => u.status !== UserStatus.ACTIVE);
 
     return {
       counts: {
-        registeredMembers: members.length,
-        activeMembers: activeMembers.length,
-        inactiveMembers: inactiveMembers.length,
-        membersWithEntriesOrConfirmed: membersSubmitted.length,
-        membersPendingSubmission: membersPendingSubmission.length,
-        totalTransactions: homeCount + personalCount + debtCount,
-        homeExpenseCount: homeCount,
-        personalExpenseCount: personalCount,
-        debtCount,
+        totalFamilies: households.length,
+        totalUsers: users.length,
+        activeUsers: activeUsers.length,
+        inactiveUsers: inactiveUsers.length,
+        totalActivities,
+        recentLoginCount: recentLogins.length,
       },
-      pendingSubmissionMembers: membersPendingSubmission.map((m) => ({
-        id: m.id,
-        displayName: m.displayName,
-        fullName: m.fullName,
+      families: households.map((h) => ({
+        id: h.id,
+        name: h.name,
+        currency: h.currency,
+        memberCount: h._count.users,
+        isActive: h.isActive,
+        createdAt: h.createdAt,
       })),
-      recentEdits,
-      recentDeletions,
+      users: users.map((u) => ({
+        id: u.id,
+        fullName: u.fullName,
+        displayName: u.displayName,
+        email: u.email,
+        householdId: u.householdId,
+        householdName: u.household.name,
+        status: u.status,
+        lastLoginAt: u.lastLoginAt,
+        createdAt: u.createdAt,
+      })),
       recentLogins,
       recentActivity,
     };
   }
 
   async listActivityLogs(
-    householdId: number,
+    _adminHouseholdId: number,
     query: {
       page?: number;
       limit?: number;
       module?: string;
       actionType?: string;
       actorId?: number;
+      filterHouseholdId?: number;
     },
   ) {
     const page = query.page ?? 1;
@@ -115,7 +103,7 @@ export class AdminService {
     const skip = (page - 1) * limit;
 
     const where = {
-      householdId,
+      ...(query.filterHouseholdId ? { householdId: query.filterHouseholdId } : {}),
       ...(query.module ? { module: query.module } : {}),
       ...(query.actionType ? { actionType: query.actionType } : {}),
       ...(query.actorId ? { actorId: query.actorId } : {}),
@@ -127,6 +115,7 @@ export class AdminService {
         include: {
           actor: { select: { id: true, displayName: true, fullName: true } },
           accountOwner: { select: { id: true, displayName: true, fullName: true } },
+          household: { select: { id: true, name: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip,
@@ -141,71 +130,55 @@ export class AdminService {
     };
   }
 
-  async getActivityLogById(householdId: number, id: number) {
+  async getActivityLogById(_adminHouseholdId: number, id: number) {
     const log = await prisma.activityLog.findFirst({
-      where: { id, householdId },
+      where: { id },
       include: {
         actor: { select: { id: true, displayName: true, fullName: true } },
         accountOwner: { select: { id: true, displayName: true, fullName: true } },
+        household: { select: { id: true, name: true } },
       },
     });
     if (!log) throw new NotFoundError('Activity log record not found');
     return log;
   }
 
-  async getMemberActivityMonitoring(householdId: number) {
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = now.getUTCMonth() + 1;
-
+  async getMemberActivityMonitoring(_adminHouseholdId: number) {
     const members = await prisma.user.findMany({
-      where: { householdId },
-      include: { role: true },
-      orderBy: { createdAt: 'asc' },
+      where: { role: { code: { not: RoleCode.SUPER_ADMIN } } },
+      include: {
+        role: true,
+        household: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
     });
 
     const results = await Promise.all(
       members.map(async (m) => {
-        const [addedCount, editCount, deleteCount, lastActivity, submission] = await Promise.all([
-          prisma.homeExpense.count({
-            where: { householdId, accountOwnerId: m.id, isDeleted: false },
-          }),
+        const [totalActions, lastActivity] = await Promise.all([
           prisma.activityLog.count({
-            where: { householdId, actorId: m.id, actionType: { contains: 'UPDATED' } },
-          }),
-          prisma.activityLog.count({
-            where: { householdId, actorId: m.id, actionType: { contains: 'DELETED' } },
+            where: { actorId: m.id },
           }),
           prisma.activityLog.findFirst({
-            where: { householdId, actorId: m.id },
+            where: { actorId: m.id },
             orderBy: { createdAt: 'desc' },
-          }),
-          prisma.monthlySubmission.findUnique({
-            where: {
-              householdId_userId_year_month: {
-                householdId,
-                userId: m.id,
-                year,
-                month,
-              },
-            },
           }),
         ]);
 
         return {
           memberId: m.id,
+          householdId: m.householdId,
+          householdName: m.household.name,
           fullName: m.fullName,
           displayName: m.displayName,
+          email: m.email,
           roleCode: m.role.code,
           status: m.status,
           avatarColor: m.avatarColor,
           lastLoginAt: m.lastLoginAt,
           lastActivityAt: lastActivity?.createdAt ?? null,
           lastActionType: lastActivity?.actionType ?? null,
-          transactionsAdded: addedCount,
-          editsCount: editCount,
-          deletionsCount: deleteCount,
-          monthlySubmissionStatus: submission?.status ?? SubmissionStatus.PENDING,
+          totalActions,
         };
       }),
     );

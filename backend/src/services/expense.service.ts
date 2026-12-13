@@ -176,6 +176,22 @@ export class ExpenseService {
     });
   }
 
+  private async adjustPaymentSourceBalance(
+    tx: Prisma.TransactionClient,
+    householdId: number,
+    paymentSourceId: number | null | undefined,
+    signedDelta: number,
+  ) {
+    if (!paymentSourceId || signedDelta === 0) return;
+    await tx.paymentSource.updateMany({
+      where: { id: paymentSourceId, householdId, deletedAt: null },
+      data:
+        signedDelta >= 0
+          ? { currentBalance: { increment: toDecimal(signedDelta) } }
+          : { currentBalance: { decrement: toDecimal(Math.abs(signedDelta)) } },
+    });
+  }
+
   private async markMonthlySubmissionCompleted(
     tx: Prisma.TransactionClient,
     householdId: number,
@@ -322,6 +338,15 @@ export class ExpenseService {
         include: expenseInclude,
       });
 
+      if (input.paymentSourceId) {
+        await this.adjustPaymentSourceBalance(
+          tx,
+          auth.householdId,
+          input.paymentSourceId,
+          -input.amount,
+        );
+      }
+
       if (input.paymentMethod === PaymentMethod.CASH) {
         await this.recordCashDeduction(tx, {
           householdId: auth.householdId,
@@ -335,6 +360,13 @@ export class ExpenseService {
           entryMode: auth.entryMode,
         });
       }
+
+      await this.adjustPaymentSourceBalance(
+        tx,
+        auth.householdId,
+        input.paymentSourceId,
+        -input.amount,
+      );
 
       await this.markMonthlySubmissionCompleted(
         tx,
@@ -421,6 +453,12 @@ export class ExpenseService {
 
       const oldAmt = toMoneyNumber(existing.amount);
       const newAmt = toMoneyNumber(nextExpense.amount);
+      if (existing.paymentSourceId && existing.paymentSourceId === nextExpense.paymentSourceId) {
+        await this.adjustPaymentSourceBalance(tx, auth.householdId, existing.paymentSourceId, oldAmt - newAmt);
+      } else {
+        await this.adjustPaymentSourceBalance(tx, auth.householdId, existing.paymentSourceId, oldAmt);
+        await this.adjustPaymentSourceBalance(tx, auth.householdId, nextExpense.paymentSourceId, -newAmt);
+      }
       if (existing.paymentMethod === PaymentMethod.CASH && nextExpense.paymentMethod === PaymentMethod.CASH && oldAmt !== newAmt) {
         const diff = newAmt - oldAmt;
         await this.recordCashDeduction(tx, {
@@ -481,6 +519,13 @@ export class ExpenseService {
         where: { id },
         data: { isDeleted: true, deletedAt: new Date(), deletedById: auth.operatorId },
       });
+
+      await this.adjustPaymentSourceBalance(
+        tx,
+        auth.householdId,
+        existing.paymentSourceId,
+        toMoneyNumber(existing.amount),
+      );
 
       if (existing.paymentMethod === PaymentMethod.CASH) {
         await this.recordCashDeduction(tx, {
@@ -665,6 +710,13 @@ export class ExpenseService {
         include: expenseInclude,
       });
 
+      await this.adjustPaymentSourceBalance(
+        tx,
+        auth.householdId,
+        input.paymentSourceId,
+        -input.amount,
+      );
+
       await this.markMonthlySubmissionCompleted(
         tx,
         auth.householdId,
@@ -746,6 +798,20 @@ export class ExpenseService {
         include: expenseInclude,
       });
 
+      const oldPersonalAmt = toMoneyNumber(existing.amount);
+      const newPersonalAmt = toMoneyNumber(nextExpense.amount);
+      if (existing.paymentSourceId && existing.paymentSourceId === nextExpense.paymentSourceId) {
+        await this.adjustPaymentSourceBalance(
+          tx,
+          auth.householdId,
+          existing.paymentSourceId,
+          oldPersonalAmt - newPersonalAmt,
+        );
+      } else {
+        await this.adjustPaymentSourceBalance(tx, auth.householdId, existing.paymentSourceId, oldPersonalAmt);
+        await this.adjustPaymentSourceBalance(tx, auth.householdId, nextExpense.paymentSourceId, -newPersonalAmt);
+      }
+
       await auditService.log(
         {
           householdId: auth.householdId,
@@ -778,6 +844,13 @@ export class ExpenseService {
         where: { id },
         data: { isDeleted: true, deletedAt: new Date(), deletedById: auth.operatorId },
       });
+
+      await this.adjustPaymentSourceBalance(
+        tx,
+        auth.householdId,
+        existing.paymentSourceId,
+        toMoneyNumber(existing.amount),
+      );
 
       await auditService.log(
         {

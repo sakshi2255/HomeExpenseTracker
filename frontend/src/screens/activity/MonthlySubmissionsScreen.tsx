@@ -75,7 +75,7 @@ export function MonthlySubmissionsScreen({ navigation }: Props) {
 
           <Text style={styles.sectionTitle}>Household Members Status</Text>
           {(query.data?.members ?? []).map(
-            (m: { userId: string; displayName: string; fullName: string; status: string }) => {
+            (m: { userId: number; displayName: string; fullName: string; status: string }) => {
               const badgeColor =
                 m.status === 'COMPLETED' || m.status === 'NO_EXPENSES'
                   ? COLORS.success

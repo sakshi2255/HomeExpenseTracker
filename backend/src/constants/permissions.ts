@@ -22,6 +22,8 @@ export const PERMISSION_CODES = {
   ADMIN_AUDIT_LOGS: 'admin:audit_logs',
   SETTINGS_MANAGE: 'settings:manage',
   ASSISTED_ACCESS_USE: 'assisted_access:use',
+  SALARIES_READ: 'salaries:read',
+  SALARIES_WRITE: 'salaries:write',
 } as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[keyof typeof PERMISSION_CODES];

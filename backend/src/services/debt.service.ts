@@ -121,6 +121,16 @@ export class DebtService {
         },
       });
 
+      if (input.paymentSourceId) {
+        await tx.paymentSource.updateMany({
+          where: { id: input.paymentSourceId, householdId: auth.householdId, deletedAt: null },
+          data:
+            input.type === DebtType.BORROWED
+              ? { currentBalance: { increment: toDecimal(input.originalAmount) } }
+              : { currentBalance: { decrement: toDecimal(input.originalAmount) } },
+        });
+      }
+
       await auditService.log(
         {
           householdId: auth.householdId,
@@ -271,6 +281,16 @@ export class DebtService {
         },
       });
 
+      if (input.paymentSourceId) {
+        await tx.paymentSource.updateMany({
+          where: { id: input.paymentSourceId, householdId: auth.householdId, deletedAt: null },
+          data:
+            debt.type === DebtType.LENT
+              ? { currentBalance: { increment: totalDecimal } }
+              : { currentBalance: { decrement: totalDecimal } },
+        });
+      }
+
       await auditService.log(
         {
           householdId: auth.householdId,
@@ -328,6 +348,16 @@ export class DebtService {
         where: { id },
         data: { isDeleted: true, deletedAt: new Date(), deletedById: auth.operatorId },
       });
+
+      if (existing.paymentSourceId && toMoneyNumber(existing.outstandingAmount) > 0) {
+        await tx.paymentSource.updateMany({
+          where: { id: existing.paymentSourceId, householdId: auth.householdId, deletedAt: null },
+          data:
+            existing.type === DebtType.LENT
+              ? { currentBalance: { increment: existing.outstandingAmount } }
+              : { currentBalance: { decrement: existing.outstandingAmount } },
+        });
+      }
 
       await auditService.log(
         {

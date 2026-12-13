@@ -10,6 +10,7 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .default('postgresql://postgres:postgres@localhost:5432/family_expense_manager?schema=public'),
+  DATABASE_URL_UNPOOLED: z.string().optional(),
   JWT_ACCESS_SECRET: z
     .string()
     .min(16)

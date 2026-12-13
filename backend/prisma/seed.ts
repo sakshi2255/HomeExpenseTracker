@@ -28,6 +28,8 @@ const PERMISSIONS = [
   { code: 'admin:audit_logs', module: 'admin', description: 'View activity audit logs' },
   { code: 'settings:manage', module: 'settings', description: 'Manage household and app settings' },
   { code: 'assisted_access:use', module: 'assisted_access', description: 'Perform assisted entry when granted' },
+  { code: 'salaries:read', module: 'salaries', description: 'View own salary setups and credit history' },
+  { code: 'salaries:write', module: 'salaries', description: 'Manage and credit salary to UPI/Bank account' },
 ];
 
 async function main() {
@@ -78,9 +80,12 @@ async function main() {
     'categories:read',
     'categories:manage',
     'members:read',
+    'members:manage',
     'reports:read',
     'reports:export',
     'assisted_access:use',
+    'salaries:read',
+    'salaries:write',
   ];
 
   for (const code of Object.keys(permRecords)) {
@@ -193,7 +198,7 @@ async function main() {
       accountOwnerId: adminUser.id,
       actionType: 'ADMIN_INITIALIZED',
       module: 'SYSTEM',
-      affectedRecordId: adminUser.id,
+      affectedRecordId: String(adminUser.id),
       newValues: { email: adminEmail, role: RoleCode.SUPER_ADMIN },
     },
   });

@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { reportsApi } from '../../services/api.service';
+import { reportsApi, salariesApi } from '../../services/api.service';
 import { extractApiErrorMessage } from '../../services/apiClient';
+import { usePaymentSources } from '../../hooks/useMasterData';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../theme/theme';
@@ -18,6 +27,8 @@ import {
   LoadingState,
 } from '../../components/common/StateComponents';
 import { SummaryMetricCard } from '../../components/cards/SummaryCards';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
+import { SalaryRecord } from '../../types/models';
 import { RootStackParamList } from '../../navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -30,15 +41,54 @@ const PRESETS = [
 ];
 
 export function MemberDashboardScreen() {
-  const { user, accountOwner, isAdmin } = useAuth();
+  const { user, accountOwner } = useAuth();
   const { t } = useLanguage();
   const navigation = useNavigation<Nav>();
+  const queryClient = useQueryClient();
   const [preset, setPreset] = useState('this_month');
+  const [salaryConfirm, setSalaryConfirm] = useState<SalaryRecord | null>(null);
+  const [salaryNotice, setSalaryNotice] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['dashboard', preset, accountOwner?.id],
     queryFn: () => reportsApi.getDashboard({ preset }),
   });
+
+  const salariesQuery = useQuery({
+    queryKey: ['salaries', accountOwner?.id ?? user?.id],
+    queryFn: salariesApi.list,
+  });
+
+  const sourcesQuery = usePaymentSources();
+
+  const creditMut = useMutation({
+    mutationFn: (sal: SalaryRecord) => salariesApi.credit(sal.id, {}),
+    onSuccess: (res, sal) => {
+      queryClient.invalidateQueries({ queryKey: ['salaries'] });
+      queryClient.invalidateQueries({ queryKey: ['payment-sources'] });
+      queryClient.invalidateQueries({ queryKey: ['passbook'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      setSalaryConfirm(null);
+      setSalaryNotice(
+        `Credited ${formatINR(sal.amount)} to ${res.paymentSource.nickname} (New Bal: ${formatINR(res.paymentSource.currentBalance)})`,
+      );
+    },
+    onError: (err) => {
+      setSalaryConfirm(null);
+      Alert.alert('Salary Credit Failed', extractApiErrorMessage(err));
+    },
+  });
+
+  const primarySalary = salariesQuery.data?.salaries?.[0];
+  const accounts = (sourcesQuery.data ?? []).filter((s) => s.type !== 'CASH');
+
+  const handleSalaryCreditedPress = () => {
+    if (primarySalary) {
+      setSalaryConfirm(primarySalary);
+    } else {
+      navigation.navigate('SalaryList');
+    }
+  };
 
   return (
     <View style={styles.screen}>
@@ -83,14 +133,43 @@ export function MemberDashboardScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={() => {
+                refetch();
+                salariesQuery.refetch();
+                sourcesQuery.refetch();
+              }}
+            />
+          }
         >
+          {salaryNotice ? (
+            <View style={styles.noticeBanner}>
+              <MaterialCommunityIcons name="check-circle" size={18} color={COLORS.success} />
+              <Text style={styles.noticeText}>{salaryNotice}</Text>
+            </View>
+          ) : null}
+
           <View style={styles.quickActionRow}>
             <View style={{ flex: 1 }}>
               <AccessibleButton
                 title={t('quickAddExpense')}
                 icon="plus-circle"
                 onPress={() => navigation.navigate('AddHomeExpense', {})}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AccessibleButton
+                title={
+                  primarySalary
+                    ? `${t('salaryCredited')} (+${formatINR(primarySalary.amount)})`
+                    : t('salaryCredited')
+                }
+                variant="secondary"
+                icon="cash-check"
+                loading={creditMut.isPending}
+                onPress={handleSalaryCreditedPress}
               />
             </View>
           </View>
@@ -132,7 +211,40 @@ export function MemberDashboardScreen() {
             />
           </View>
 
+          {/* Bank & UPI Account Balances */}
+          {accounts.length > 0 ? (
+            <View style={styles.accountsCard}>
+              <View style={styles.accountsHeader}>
+                <Text style={styles.sectionTitleNoMargin}>UPI & Bank Account Balances</Text>
+                <TouchableOpacity onPress={() => navigation.navigate('PaymentSourcesList')}>
+                  <Text style={styles.manageLink}>Manage</Text>
+                </TouchableOpacity>
+              </View>
+              {accounts.map((acc) => (
+                <View key={acc.id} style={styles.accRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.accName}>
+                      {acc.nickname}
+                      {acc.lastFourDigits ? ` ••${acc.lastFourDigits}` : ''}
+                    </Text>
+                    <Text style={styles.accSub}>
+                      {acc.type} • {acc.provider}
+                    </Text>
+                  </View>
+                  <Text style={styles.accBal}>{formatINR(acc.currentBalance)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
           <View style={styles.shortcutRow}>
+            <TouchableOpacity
+              style={styles.shortcutBtn}
+              onPress={() => navigation.navigate('SalaryList')}
+            >
+              <MaterialCommunityIcons name="cash-plus" size={24} color={COLORS.success} />
+              <Text style={styles.shortcutText}>{t('salarySection')}</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.shortcutBtn}
               onPress={() => navigation.navigate('Passbook')}
@@ -142,27 +254,18 @@ export function MemberDashboardScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.shortcutBtn}
+              onPress={() => navigation.navigate('PaymentSourcesList')}
+            >
+              <MaterialCommunityIcons name="bank" size={24} color={COLORS.secondary} />
+              <Text style={styles.shortcutText}>UPI Balances</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.shortcutBtn}
               onPress={() => navigation.navigate('AssistedAccess')}
             >
               <MaterialCommunityIcons name="account-switch" size={24} color={COLORS.primary} />
               <Text style={styles.shortcutText}>{t('assistedAccess')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.shortcutBtn}
-              onPress={() => navigation.navigate('MonthlySubmissions')}
-            >
-              <MaterialCommunityIcons name="calendar-check" size={24} color={COLORS.primary} />
-              <Text style={styles.shortcutText}>{t('monthlySubmissions')}</Text>
-            </TouchableOpacity>
-            {isAdmin ? (
-              <TouchableOpacity
-                style={styles.shortcutBtn}
-                onPress={() => navigation.navigate('AdminDashboard')}
-              >
-                <MaterialCommunityIcons name="shield-account" size={24} color={COLORS.secondary} />
-                <Text style={styles.shortcutText}>{t('adminPanel')}</Text>
-              </TouchableOpacity>
-            ) : null}
           </View>
 
           <Text style={styles.sectionTitle}>{t('recentTransactions')}</Text>
@@ -173,7 +276,7 @@ export function MemberDashboardScreen() {
           ) : (
             (data?.recentHomeExpenses ?? []).map(
               (item: {
-                id: string;
+                id: number;
                 description: string;
                 amount: number;
                 expenseDate: string;
@@ -200,6 +303,19 @@ export function MemberDashboardScreen() {
           )}
         </ScrollView>
       )}
+
+      <ConfirmModal
+        visible={Boolean(salaryConfirm)}
+        title="Confirm Salary Credited"
+        message={
+          salaryConfirm
+            ? `Credit ${formatINR(salaryConfirm.amount)} (${salaryConfirm.title}) to ${salaryConfirm.paymentSource.nickname}? (Current Balance: ${formatINR(salaryConfirm.paymentSource.currentBalance)})`
+            : ''
+        }
+        confirmLabel="Credit Salary"
+        onCancel={() => setSalaryConfirm(null)}
+        onConfirm={() => salaryConfirm && creditMut.mutate(salaryConfirm)}
+      />
     </View>
   );
 }
@@ -218,8 +334,44 @@ const styles = StyleSheet.create({
   presetText: { fontSize: 14, fontWeight: '600', color: COLORS.textSecondary },
   presetTextActive: { color: '#FFFFFF' },
   content: { padding: SPACING.md, paddingBottom: 32 },
-  quickActionRow: { marginBottom: SPACING.md },
+  noticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.successLight,
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: SPACING.sm,
+  },
+  noticeText: { flex: 1, fontSize: 13, fontWeight: '700', color: COLORS.secondary },
+  quickActionRow: { flexDirection: 'row', gap: 10, marginBottom: SPACING.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: SPACING.md },
+  accountsCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  accountsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  sectionTitleNoMargin: { ...TYPOGRAPHY.h3 },
+  manageLink: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
+  accRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  accName: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary },
+  accSub: { fontSize: 12, color: COLORS.textSecondary },
+  accBal: { fontSize: 16, fontWeight: '800', color: COLORS.primary },
   shortcutRow: { flexDirection: 'row', gap: 10, marginBottom: SPACING.md, flexWrap: 'wrap' },
   shortcutBtn: {
     flex: 1,

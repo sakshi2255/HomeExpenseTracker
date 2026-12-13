@@ -281,6 +281,19 @@ export class CashService {
 
       const amt = toDecimal(input.amount);
 
+      if (input.fromPaymentSourceId) {
+        await tx.paymentSource.updateMany({
+          where: { id: input.fromPaymentSourceId, householdId: auth.householdId, deletedAt: null },
+          data: { currentBalance: { decrement: amt } },
+        });
+      }
+      if (input.toPaymentSourceId) {
+        await tx.paymentSource.updateMany({
+          where: { id: input.toPaymentSourceId, householdId: auth.householdId, deletedAt: null },
+          data: { currentBalance: { increment: amt } },
+        });
+      }
+
       if (input.fromWalletId) {
         const fromAgg = await tx.cashTransaction.aggregate({
           where: { householdId: auth.householdId, walletId: input.fromWalletId },

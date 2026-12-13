@@ -5,11 +5,13 @@ import { authRateLimiter } from '../middlewares/rateLimit.middleware';
 import { validate } from '../middlewares/validate.middleware';
 import {
   assistedAccessSchema,
+  familyLoginSchema,
   passwordLoginSchema,
   pinLoginSchema,
   refreshTokenSchema,
   registerFamilySchema,
   registerMemberSchema,
+  resetFamilyPinSchema,
   resetPinSchema,
   verifyFamilySchema,
 } from '../validators/auth.validator';
@@ -95,6 +97,7 @@ router.post('/login', authRateLimiter, validate({ body: passwordLoginSchema }), 
  *     security: []
  */
 router.post('/pin-login', authRateLimiter, validate({ body: pinLoginSchema }), authController.pinLogin);
+router.post('/family-login', authRateLimiter, validate({ body: familyLoginSchema }), authController.familyLogin);
 
 /**
  * @openapi
@@ -110,6 +113,7 @@ router.post('/logout', authenticate, authController.logout);
 router.post('/assisted-access', authenticate, validate({ body: assistedAccessSchema }), authController.assistedAccess);
 router.post('/end-assisted-access', authenticate, authController.endAssistedAccess);
 router.post('/reset-pin', authenticate, validate({ body: resetPinSchema }), authController.resetPin);
+router.post('/reset-family-pin', authenticate, validate({ body: resetFamilyPinSchema }), authController.resetFamilyPin);
 router.get('/me', authenticate, authController.getMe);
 
 export default router;

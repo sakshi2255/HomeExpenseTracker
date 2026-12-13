@@ -51,6 +51,11 @@ export const pinLogin = asyncHandler(async (req: Request, res: Response) => {
   return sendSuccess(res, result, 'PIN login successful');
 });
 
+export const familyLogin = asyncHandler(async (req: Request, res: Response) => {
+  const result = await authService.loginWithFamilyPin(req.body, getClientMeta(req));
+  return sendSuccess(res, result, 'Signed in with Family PIN');
+});
+
 export const refresh = asyncHandler(async (req: Request, res: Response) => {
   const result = await authService.refreshAccessToken(req.body.refreshToken, getClientMeta(req));
   return sendSuccess(res, result, 'Token refreshed');
@@ -99,6 +104,16 @@ export const resetPin = asyncHandler(async (req: Request, res: Response) => {
     getClientMeta(req),
   );
   return sendSuccess(res, result, 'PIN reset successfully');
+});
+
+export const resetFamilyPin = asyncHandler(async (req: Request, res: Response) => {
+  const result = await authService.resetFamilyPin(
+    req.auth!.operatorId,
+    req.auth!.householdId,
+    req.body,
+    getClientMeta(req),
+  );
+  return sendSuccess(res, result, 'Family PIN updated successfully');
 });
 
 export const getMe = asyncHandler(async (req: Request, res: Response) => {

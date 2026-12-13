@@ -6,6 +6,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { masterDataApi } from '../../services/api.service';
 import { extractApiErrorMessage } from '../../services/apiClient';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../theme/theme';
+import { formatINR } from '../../utils/formatters';
 import { HeaderBar } from '../../components/navigation/HeaderBar';
 import {
   AccessibleButton,
@@ -72,6 +73,9 @@ export function PaymentSourcesListScreen({ navigation }: Props) {
                 <Text style={styles.sub}>
                   {item.type} • {item.provider} •{' '}
                   {item.isShared ? 'Shared Household' : item.ownerName ?? 'Personal'}
+                </Text>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: COLORS.primary, marginTop: 4 }}>
+                  Balance: {formatINR(item.currentBalance)}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setToDelete(item)} style={{ padding: 6 }}>

@@ -24,7 +24,7 @@ export function AddDebtScreen({ debtType }: { debtType: DebtType }) {
   const [interestRate, setInterestRate] = useState('');
   const [repaymentTerms, setRepaymentTerms] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('BANK_TRANSFER');
-  const [paymentSourceId, setPaymentSourceId] = useState<string | null>(null);
+  const [paymentSourceId, setPaymentSourceId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 

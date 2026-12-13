@@ -20,30 +20,36 @@ export function SettingsHubScreen() {
   const [confirmLogout, setConfirmLogout] = useState(false);
 
   const memberItems = [
-    { title: 'Profile Settings', icon: 'account-cog', route: 'ProfileSettings' as const },
+    { title: t('salarySection'), icon: 'cash-check', route: 'SalaryList' as const },
+    { title: 'Add / Manage Family Members', icon: 'account-group', route: 'MembersList' as const },
     { title: t('resetPin'), icon: 'lock-reset', route: 'PinReset' as const },
-    { title: t('assistedAccess'), icon: 'account-switch', route: 'AssistedAccess' as const },
-    { title: t('categories'), icon: 'shape', route: 'CategoriesList' as const },
+    { title: 'Passbook & Filtered Export', icon: 'table-large', route: 'Passbook' as const },
+    { title: 'Export Statements (PDF / Excel / CSV)', icon: 'file-export', route: 'ExportReports' as const },
+    { title: 'UPI / Bank Accounts & Balances', icon: 'credit-card-multiple', route: 'PaymentSourcesList' as const },
     { title: t('cashManagement'), icon: 'cash-multiple', route: 'CashManagement' as const },
-    { title: t('paymentSources'), icon: 'credit-card-multiple', route: 'PaymentSourcesList' as const },
+    { title: t('categories'), icon: 'shape', route: 'CategoriesList' as const },
+    { title: t('assistedAccess'), icon: 'account-switch', route: 'AssistedAccess' as const },
     { title: t('monthlySubmissions'), icon: 'calendar-check', route: 'MonthlySubmissions' as const },
     { title: t('reports'), icon: 'chart-bar', route: 'Reports' as const },
-    { title: 'Passbook & Export', icon: 'table-large', route: 'Passbook' as const },
+    { title: 'Profile Settings', icon: 'account-cog', route: 'ProfileSettings' as const },
     { title: t('notifications'), icon: 'bell-outline', route: 'Notifications' as const },
   ];
 
-  const adminItems = [
-    { title: t('adminPanel'), icon: 'shield-account', route: 'AdminDashboard' as const },
-    { title: t('members'), icon: 'account-group', route: 'MembersList' as const },
-    { title: t('activityLogs'), icon: 'history', route: 'ActivityDashboard' as const },
-    { title: 'Application & Privacy Settings', icon: 'cog', route: 'AppSettings' as const },
-    { title: t('backupRestore'), icon: 'database-export', route: 'BackupRestore' as const },
+  const developerAdminItems = [
+    { title: 'Users & Families Overview', icon: 'account-group', route: 'AdminDashboard' as const },
+    { title: 'User Activity Tracker', icon: 'history', route: 'ActivityDashboard' as const },
+    { title: 'Profile Settings', icon: 'account-cog', route: 'ProfileSettings' as const },
   ];
+
+  const itemsToRender = isAdmin ? developerAdminItems : memberItems;
 
   return (
     <View style={styles.screen}>
-      <HeaderBar title={t('settings')} subtitle={user?.fullName} />
-      <AssistedBanner />
+      <HeaderBar
+        title={isAdmin ? 'Admin Account' : t('settings')}
+        subtitle={user?.fullName}
+      />
+      {!isAdmin ? <AssistedBanner /> : null}
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.langCard}>
           <Text style={styles.langLabel}>{t('language')}</Text>
@@ -67,8 +73,10 @@ export function SettingsHubScreen() {
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Household & Account</Text>
-        {memberItems.map((item) => (
+        <Text style={styles.sectionTitle}>
+          {isAdmin ? 'Developer Monitoring' : 'Family & Account Tools'}
+        </Text>
+        {itemsToRender.map((item) => (
           <TouchableOpacity
             key={item.title}
             style={styles.row}
@@ -77,33 +85,12 @@ export function SettingsHubScreen() {
             <MaterialCommunityIcons
               name={item.icon as keyof typeof MaterialCommunityIcons.glyphMap}
               size={24}
-              color={COLORS.primary}
+              color={isAdmin ? COLORS.secondary : COLORS.primary}
             />
             <Text style={styles.rowTitle}>{item.title}</Text>
             <MaterialCommunityIcons name="chevron-right" size={24} color={COLORS.textMuted} />
           </TouchableOpacity>
         ))}
-
-        {isAdmin ? (
-          <>
-            <Text style={styles.sectionTitle}>Administration</Text>
-            {adminItems.map((item) => (
-              <TouchableOpacity
-                key={item.title}
-                style={styles.row}
-                onPress={() => navigation.navigate(item.route as never)}
-              >
-                <MaterialCommunityIcons
-                  name={item.icon as keyof typeof MaterialCommunityIcons.glyphMap}
-                  size={24}
-                  color={COLORS.secondary}
-                />
-                <Text style={styles.rowTitle}>{item.title}</Text>
-                <MaterialCommunityIcons name="chevron-right" size={24} color={COLORS.textMuted} />
-              </TouchableOpacity>
-            ))}
-          </>
-        ) : null}
 
         <TouchableOpacity style={styles.logoutBtn} onPress={() => setConfirmLogout(true)}>
           <MaterialCommunityIcons name="logout" size={24} color={COLORS.error} />
@@ -114,7 +101,7 @@ export function SettingsHubScreen() {
       <ConfirmModal
         visible={confirmLogout}
         title={t('logout')}
-        message="Are you sure you want to sign out of this household session?"
+        message="Are you sure you want to sign out?"
         confirmLabel={t('logout')}
         isDanger
         onCancel={() => setConfirmLogout(false)}

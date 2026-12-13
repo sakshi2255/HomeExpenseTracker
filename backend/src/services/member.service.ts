@@ -83,13 +83,15 @@ export class MemberService {
     if (input.roleCode === RoleCode.SUPER_ADMIN && actorRole !== RoleCode.SUPER_ADMIN) {
       throw new ForbiddenError('Only a Super Admin can create another Super Admin');
     }
+    const assignedRoleCode =
+      actorRole === RoleCode.SUPER_ADMIN ? input.roleCode : RoleCode.FAMILY_MEMBER;
 
     if (input.email) {
       const existing = await prisma.user.findUnique({ where: { email: input.email } });
       if (existing) throw new ConflictError('Email address is already registered');
     }
 
-    const role = await prisma.role.findUnique({ where: { code: input.roleCode } });
+    const role = await prisma.role.findUnique({ where: { code: assignedRoleCode } });
     if (!role) throw new ValidationError('Invalid role code');
 
     const passwordHash = await hashSecret(input.password);

@@ -40,7 +40,7 @@ export function MoneyLentScreen({ navigation }: Props) {
       ) : (
         <FlatList
           data={query.data ?? []}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: SPACING.md }}
           ListEmptyComponent={<EmptyState title="No money lent records" />}
           renderItem={({ item }) => (

@@ -25,7 +25,7 @@ export function HomeExpensesListScreen() {
   const { t } = useLanguage();
   const navigation = useNavigation<Nav>();
   const [search, setSearch] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(undefined);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(undefined);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
 
   const categoriesQuery = useCategories('HOME');
@@ -88,15 +88,15 @@ export function HomeExpensesListScreen() {
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
-          data={[{ id: '', name: 'All' }, ...(categoriesQuery.data ?? [])]}
-          keyExtractor={(item) => item.id || 'all'}
+          data={[{ id: 0, name: 'All' }, ...(categoriesQuery.data ?? [])]}
+          keyExtractor={(item) => (item.id === 0 ? 'all' : String(item.id))}
           contentContainerStyle={{ gap: 8, paddingTop: 8 }}
           renderItem={({ item }) => {
-            const active = (selectedCategoryId ?? '') === item.id;
+            const active = (selectedCategoryId ?? 0) === item.id;
             return (
               <TouchableOpacity
                 style={[styles.catChip, active && styles.catChipActive]}
-                onPress={() => setSelectedCategoryId(item.id || undefined)}
+                onPress={() => setSelectedCategoryId(item.id === 0 ? undefined : item.id)}
               >
                 <Text style={[styles.catChipText, active && { color: '#FFFFFF' }]}>
                   {item.name}
@@ -117,7 +117,7 @@ export function HomeExpensesListScreen() {
       ) : (
         <FlatList
           data={expensesQuery.data?.data ?? []}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.list}
           onRefresh={expensesQuery.refetch}
           refreshing={expensesQuery.isRefetching}

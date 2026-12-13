@@ -94,8 +94,53 @@ export interface PaymentSource {
   provider: string;
   type: PaymentType;
   lastFourDigits: string | null;
+  currentBalance: number;
   isShared: boolean;
   isActive: boolean;
+}
+
+export interface SalaryRecord {
+  id: number;
+  householdId: number;
+  userId: number;
+  paymentSourceId: number;
+  title: string;
+  amount: number;
+  creditDay: number | null;
+  notes: string | null;
+  lastCreditedAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  paymentSource: {
+    id: number;
+    nickname: string;
+    provider: string;
+    type: PaymentType;
+    lastFourDigits: string | null;
+    currentBalance: number;
+    isActive: boolean;
+  };
+}
+
+export interface SalaryCreditRecord {
+  id: number;
+  salaryId: number | null;
+  userId: number;
+  actualOperatorId: number;
+  paymentSourceId: number;
+  title: string;
+  amount: number;
+  creditedDate: string;
+  notes: string | null;
+  createdAt: string;
+  paymentSource: {
+    id: number;
+    nickname: string;
+    provider: string;
+    type: PaymentType;
+  };
+  actualOperator?: { id: number; displayName: string };
 }
 
 export interface ExpenseRecord {
@@ -195,4 +240,5 @@ export interface ActivityLogRecord {
   createdAt: string;
   actor?: { id: number; displayName: string; fullName?: string } | null;
   accountOwner?: { id: number; displayName: string; fullName?: string } | null;
+  household?: { id: number; name: string } | null;
 }

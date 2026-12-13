@@ -33,7 +33,7 @@ export function PersonalExpensesListScreen({ navigation }: Props) {
   });
 
   const deleteMut = useMutation({
-    mutationFn: (id: string) => expensesApi.deletePersonal(id),
+    mutationFn: (id: number) => expensesApi.deletePersonal(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personal-expenses'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -71,7 +71,7 @@ export function PersonalExpensesListScreen({ navigation }: Props) {
       ) : (
         <FlatList
           data={query.data?.data ?? []}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           contentContainerStyle={{ padding: SPACING.md, paddingBottom: 90 }}
           ListEmptyComponent={
             <EmptyState

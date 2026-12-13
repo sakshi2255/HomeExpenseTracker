@@ -33,6 +33,7 @@ export function QuickPaymentSourceModal({
   const [provider, setProvider] = useState('');
   const [type, setType] = useState<PaymentType>('UPI');
   const [lastFourDigits, setLastFourDigits] = useState('');
+  const [currentBalance, setCurrentBalance] = useState('0');
   const [isShared, setIsShared] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -43,6 +44,7 @@ export function QuickPaymentSourceModal({
         provider: provider.trim(),
         type,
         lastFourDigits: lastFourDigits.trim() || null,
+        currentBalance: Number(currentBalance || 0),
         isShared,
       }),
     onSuccess: (created) => {
@@ -50,6 +52,7 @@ export function QuickPaymentSourceModal({
       setNickname('');
       setProvider('');
       setLastFourDigits('');
+      setCurrentBalance('0');
       setErrorMsg(null);
       onCreated(created);
       onClose();
@@ -106,6 +109,15 @@ export function QuickPaymentSourceModal({
               keyboardType="number-pad"
               maxLength={4}
               placeholder="e.g. 4321"
+            />
+
+            <Text style={styles.label}>Current Account Balance (₹)</Text>
+            <TextInput
+              style={styles.input}
+              value={currentBalance}
+              onChangeText={setCurrentBalance}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
             />
 
             <View style={styles.switchRow}>

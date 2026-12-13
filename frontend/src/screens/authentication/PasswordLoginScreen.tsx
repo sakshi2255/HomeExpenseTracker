@@ -92,15 +92,6 @@ export function PasswordLoginScreen({ route, navigation }: Props) {
         <View style={{ marginTop: SPACING.lg }}>
           <AccessibleButton title={t('signIn')} icon="login" loading={loading} onPress={handleLogin} />
         </View>
-
-        {profile?.hasPin ? (
-          <TouchableOpacity
-            style={styles.linkBtn}
-            onPress={() => navigation.replace('PinLogin', { profile })}
-          >
-            <Text style={styles.linkText}>{t('usePinInstead')}</Text>
-          </TouchableOpacity>
-        ) : null}
       </ScrollView>
     </View>
   );

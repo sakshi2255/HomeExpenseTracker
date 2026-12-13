@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../services/api.service';
@@ -45,6 +45,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isInitializing, setIsInitializing] = useState(true);
   const queryClient = useQueryClient();
   const { setLanguage } = useLanguage();
+  const didBootstrapRef = useRef(false);
 
   const clearSession = useCallback(async () => {
     await tokenStorage.clearTokens();
@@ -56,7 +57,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   const applyAuthenticatedUser = useCallback(
-    async (authUser: AuthenticatedUser, owner?: AccountOwnerSummary, mode: EntryMode = 'SELF') => {
+    async (
+      authUser: AuthenticatedUser,
+      owner?: AccountOwnerSummary,
+      mode: EntryMode = 'SELF',
+      syncLanguageFromProfile = true,
+    ) => {
       await tokenStorage.saveUserSession(authUser);
       if (authUser.role === 'FAMILY_MEMBER') {
         const fam = {
@@ -77,8 +83,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
       );
       setEntryMode(mode);
-      if (authUser.preferredLanguage === 'gu' || authUser.preferredLanguage === 'en') {
-        await setLanguage(authUser.preferredLanguage);
+      if (syncLanguageFromProfile) {
+        const savedLang = await tokenStorage.getLanguage();
+        if (!savedLang && (authUser.preferredLanguage === 'gu' || authUser.preferredLanguage === 'en')) {
+          await setLanguage(authUser.preferredLanguage);
+        }
       }
     },
     [setLanguage],
@@ -86,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSessionUser = useCallback(async () => {
     const me = await authApi.getMe();
-    await applyAuthenticatedUser(me.operator, me.accountOwner, me.entryMode);
+    await applyAuthenticatedUser(me.operator, me.accountOwner, me.entryMode, false);
   }, [applyAuthenticatedUser]);
 
   useEffect(() => {
@@ -94,7 +103,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearSession();
     });
 
+    if (didBootstrapRef.current) return;
+    didBootstrapRef.current = true;
+
     (async () => {
+      let initializedEarly = false;
       try {
         const [accessToken, refreshToken, cachedUser, savedFamily] = await Promise.all([
           tokenStorage.getAccessToken(),
@@ -117,6 +130,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               avatarColor: cachedUser.avatarColor,
             });
             setEntryMode(cachedUser.entryMode ?? 'SELF');
+            setIsInitializing(false);
+            initializedEarly = true;
           }
           try {
             await refreshSessionUser();
@@ -131,7 +146,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } finally {
-        setIsInitializing(false);
+        if (!initializedEarly) {
+          setIsInitializing(false);
+        }
       }
     })();
   }, [clearSession, refreshSessionUser]);

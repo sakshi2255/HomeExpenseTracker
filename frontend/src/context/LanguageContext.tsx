@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SupportedLanguage, TranslationKey, translations } from '../constants/i18n';
 import { tokenStorage } from '../services/storage.service';
 
@@ -16,24 +16,33 @@ const LanguageContext = createContext<LanguageContextValue>({
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLangState] = useState<SupportedLanguage>('en');
+  const manuallySetRef = useRef(false);
 
   useEffect(() => {
     tokenStorage.getLanguage().then((saved) => {
-      if (saved) setLangState(saved);
+      if (saved && !manuallySetRef.current) {
+        setLangState(saved);
+      }
     });
   }, []);
 
-  const setLanguage = async (lang: SupportedLanguage) => {
+  const setLanguage = useCallback(async (lang: SupportedLanguage) => {
+    manuallySetRef.current = true;
     setLangState(lang);
     await tokenStorage.setLanguage(lang);
-  };
+  }, []);
 
-  const t = (key: TranslationKey): string => {
-    return translations[language][key] ?? translations.en[key] ?? key;
-  };
+  const t = useCallback(
+    (key: TranslationKey): string => {
+      return translations[language][key] ?? translations.en[key] ?? key;
+    },
+    [language],
+  );
+
+  const value = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   );

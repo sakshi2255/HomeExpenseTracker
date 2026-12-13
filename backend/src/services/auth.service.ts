@@ -193,7 +193,7 @@ export class AuthService {
       );
 
       return user;
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     const authUser = await authRepository.findUserForAuth({ userId: createdUser.id });
     if (!authUser) throw new NotFoundError('Registered user not found');
@@ -287,7 +287,7 @@ export class AuthService {
       );
 
       return user;
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     const authUser = await authRepository.findUserForAuth({ userId: createdUser.id });
     if (!authUser) throw new NotFoundError('Registered member not found');

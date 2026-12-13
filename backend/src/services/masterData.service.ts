@@ -17,9 +17,12 @@ export class MasterDataService {
   ) {
     const totalCount = await prisma.expenseCategory.count({ where: { householdId } });
     if (totalCount === 0) {
-      await prisma.$transaction(async (tx) => {
-        await provisionDefaultCategoriesForHousehold(tx, householdId);
-      });
+      await prisma.$transaction(
+        async (tx) => {
+          await provisionDefaultCategoriesForHousehold(tx, householdId);
+        },
+        { maxWait: 10000, timeout: 25000 },
+      );
     }
     return masterDataRepository.listCategories(householdId, opts);
   }

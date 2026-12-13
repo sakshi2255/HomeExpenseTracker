@@ -320,39 +320,40 @@ export async function provisionDefaultCategoriesForHousehold(
   const existingCount = await tx.expenseCategory.count({ where: { householdId } });
   if (existingCount > 0) return;
 
-  for (const tpl of DEFAULT_CATEGORY_TEMPLATES) {
-    const parent = await tx.expenseCategory.create({
-      data: {
-        householdId,
-        parentId: null,
-        name: tpl.name,
-        nameGu: tpl.nameGu ?? null,
-        scope: tpl.scope,
-        icon: tpl.icon,
-        color: tpl.color,
-        sortOrder: tpl.sortOrder,
-        fieldSchema: (tpl.fieldSchema ?? []) as unknown as Prisma.InputJsonValue,
-        isSystem: true,
-      },
-    });
+  const createdParents = await tx.expenseCategory.createManyAndReturn({
+    data: DEFAULT_CATEGORY_TEMPLATES.map((tpl) => ({
+      householdId,
+      parentId: null,
+      name: tpl.name,
+      nameGu: tpl.nameGu ?? null,
+      scope: tpl.scope,
+      icon: tpl.icon,
+      color: tpl.color,
+      sortOrder: tpl.sortOrder,
+      fieldSchema: (tpl.fieldSchema ?? []) as unknown as Prisma.InputJsonValue,
+      isSystem: true,
+    })),
+  });
 
-    if (tpl.subcategories && tpl.subcategories.length > 0) {
-      for (const sub of tpl.subcategories) {
-        await tx.expenseCategory.create({
-          data: {
-            householdId,
-            parentId: parent.id,
-            name: sub.name,
-            nameGu: sub.nameGu ?? null,
-            scope: tpl.scope,
-            icon: sub.icon,
-            color: sub.color,
-            sortOrder: sub.sortOrder,
-            fieldSchema: (sub.fieldSchema ?? []) as unknown as Prisma.InputJsonValue,
-            isSystem: true,
-          },
-        });
-      }
-    }
+  const parentIdByName = new Map(createdParents.map((p) => [p.name, p.id]));
+  const subRows = DEFAULT_CATEGORY_TEMPLATES.flatMap((tpl) => {
+    const parentId = parentIdByName.get(tpl.name);
+    if (!parentId || !tpl.subcategories?.length) return [];
+    return tpl.subcategories.map((sub) => ({
+      householdId,
+      parentId,
+      name: sub.name,
+      nameGu: sub.nameGu ?? null,
+      scope: tpl.scope,
+      icon: sub.icon,
+      color: sub.color,
+      sortOrder: sub.sortOrder,
+      fieldSchema: (sub.fieldSchema ?? []) as unknown as Prisma.InputJsonValue,
+      isSystem: true,
+    }));
+  });
+
+  if (subRows.length > 0) {
+    await tx.expenseCategory.createMany({ data: subRows });
   }
 }

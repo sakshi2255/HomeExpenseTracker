@@ -36,7 +36,11 @@
       ]
     ],
     "extra": {
-      "apiBaseUrl": "http://10.181.250.251:4000/api"
-    }
+      "apiBaseUrl": "https://homeexpensetracker-ijay.onrender.com/api",
+      "eas": {
+        "projectId": "2c2d65d7-e28b-4670-86c3-9ccec3c2d817"
+      }
+    },
+    "owner": "sakshi2255"
   }
 }

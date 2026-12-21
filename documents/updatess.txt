@@ -1,0 +1,13 @@
+solve the following issues:-
+
+in a family
+when two people add the expense from add expense button it usually should get added to the house hold expense and every member should be able to see the house hold on the dashboard and it must show the total of the all expense of household online of offline 
+ 
+
+in the dashboaed no need to show the upi added history just show payment history
+
+remove button not working and there must be update button as well in adding the upis sections
+
+Also the balance of upi and debit card of the same person of same account stays the same since the upi is of the same debit card 
+
+in dashboard add two more cards showing total online payments done and total cash payments for both household and personal 
